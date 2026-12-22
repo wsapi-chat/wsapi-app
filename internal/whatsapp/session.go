@@ -162,8 +162,11 @@ func (s *SessionService) GenerateQRImage(ctx context.Context) ([]byte, error) {
 	}
 	qrChan := drainQRChannel(rawQRChan, qrSessionMaxLifetime)
 
+	// Opened here and not in the goroutine: a Service.Disconnect that lands
+	// before the goroutine runs must win.
+	s.gate.open()
 	go func() {
-		if err := s.Connect(); err != nil {
+		if err := s.client.Connect(); err != nil {
 			s.logger.Error("failed to connect for QR", "error", err)
 		}
 	}()
@@ -218,8 +221,11 @@ func (s *SessionService) GenerateQRCode(ctx context.Context) (string, error) {
 	}
 	qrChan := drainQRChannel(rawQRChan, qrSessionMaxLifetime)
 
+	// Opened here and not in the goroutine: a Service.Disconnect that lands
+	// before the goroutine runs must win.
+	s.gate.open()
 	go func() {
-		if err := s.Connect(); err != nil {
+		if err := s.client.Connect(); err != nil {
 			s.logger.Error("failed to connect for QR", "error", err)
 		}
 	}()

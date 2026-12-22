@@ -14,7 +14,7 @@ WSAPI supports two instance modes, controlled by `WSAPI_INSTANCE_MODE` (or `inst
 
 ## Connecting on Startup
 
-In both modes, instances with a paired device connect to WhatsApp when the server starts. If WhatsApp cannot be reached at that moment (no network, DNS failure, 5xx), the server still starts and the instance keeps retrying in the background until it connects, the same way it recovers from a dropped connection. Restarting or deleting the instance stops the previous retries.
+In both modes, instances with a paired device connect to WhatsApp when the server starts. If WhatsApp cannot be reached at that moment (no network, DNS failure, 5xx), the server still starts and the instance keeps retrying in the background until it connects, the same way it recovers from a dropped connection. Restarting or deleting the instance stops the previous retries. A dial in progress is cancelled; if the connection is already open and in its handshake, the request can wait for that, up to 20 seconds.
 
 The wait between attempts grows by 2 seconds each time, so after a long outage the instance can take a few minutes to come back. Restart it to retry immediately.
 

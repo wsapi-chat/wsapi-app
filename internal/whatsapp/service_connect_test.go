@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"go.mau.fi/whatsmeow/store"
 	waTypes "go.mau.fi/whatsmeow/types"
 	waEvents "go.mau.fi/whatsmeow/types/events"
+	"go.mau.fi/whatsmeow/util/keys"
 	waLog "go.mau.fi/whatsmeow/util/log"
 )
 
@@ -215,16 +217,22 @@ func TestDisconnectCancelsDialInProgress(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
-	paired := waTypes.NewJID("15550000000", waTypes.DefaultUserServer)
-	client := unreachableClient(&paired, nil)
+	client := unreachableClient(nil, nil)
 	svc := &Service{client: client, gate: newConnGate(client)}
 
 	connected := make(chan struct{})
 	go func() {
 		defer close(connected)
-		_ = svc.Connect()
+		// Unpaired, so the dial error comes back instead of being retried.
+		if err := svc.Connect(); !errors.Is(err, errConnGateClosed) {
+			t.Errorf("Connect() = %v, want %v", err, errConnGateClosed)
+		}
 	}()
-	<-dialing
+	select {
+	case <-dialing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the dial never started")
+	}
 
 	disconnected := make(chan struct{})
 	go func() {
@@ -304,5 +312,149 @@ func TestGateLeavesOpenConnectionAlone(t *testing.T) {
 	}
 	if got, err := bufio.NewReader(conn).ReadString('\n'); err != nil || got != "ping\n" {
 		t.Fatalf("read after close = %q, %v", got, err)
+	}
+}
+
+// Every pairing flow must be able to dial on a client that was disconnected.
+func TestPairingFlowsDialAfterDisconnect(t *testing.T) {
+	flows := map[string]func(context.Context, *SessionService) error{
+		"qr text":  func(ctx context.Context, s *SessionService) error { _, err := s.GenerateQRCode(ctx); return err },
+		"qr image": func(ctx context.Context, s *SessionService) error { _, err := s.GenerateQRImage(ctx); return err },
+		"pair code": func(ctx context.Context, s *SessionService) error {
+			_, err := s.GeneratePairCode(ctx, "+15550000000")
+			return err
+		},
+		"passkey": func(ctx context.Context, s *SessionService) error { _, err := s.RequestPasskey(ctx); return err },
+	}
+	for name, flow := range flows {
+		t.Run(name, func(t *testing.T) {
+			dialed := make(chan struct{}, 1)
+			swapDefaultDial(t, func(context.Context) (net.Conn, error) {
+				select {
+				case dialed <- struct{}{}:
+				default:
+				}
+				return nil, errors.New("network is down")
+			})
+			client := unreachableClient(nil, nil)
+			client.Store.NoiseKey = keys.NewKeyPair() // the pair code request carries it
+			gate := newConnGate(client)
+			svc := &Service{client: client, gate: gate, Session: &SessionService{client: client, gate: gate, logger: slog.New(slog.DiscardHandler)}}
+			svc.Disconnect()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- flow(ctx, svc.Session) }()
+
+			select {
+			case <-dialed:
+			case <-time.After(2 * time.Second):
+				t.Error("the flow did not dial: the gate is still closed")
+			}
+			cancel() // the QR flows wait for a code until then
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Error("flow succeeded without a network")
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the flow did not return")
+			}
+		})
+	}
+}
+
+// Media transfers may outlive Disconnect: only the websocket is gated.
+func TestGateLeavesMediaAlone(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "media")
+	}))
+	defer srv.Close()
+
+	client := unreachableClient(nil, nil)
+	svc := &Service{client: client, gate: newConnGate(client)}
+	svc.Disconnect()
+
+	if err := client.BackgroundEventCtx.Err(); err != nil {
+		t.Fatalf("BackgroundEventCtx = %v, want it alive", err)
+	}
+	got, err := client.DangerousInternals().DownloadMedia(context.Background(), srv.URL) //nolint:staticcheck // no public API for a plain URL
+	if err != nil || string(got) != "media" {
+		t.Fatalf("media download after Disconnect = %q, %v", got, err)
+	}
+}
+
+// A QR request connects in a goroutine. If the instance is restarted before it
+// runs, the replaced client must stay disconnected.
+func TestDisconnectWinsOverPendingQRConnect(t *testing.T) {
+	swapDefaultDial(t, func(context.Context) (net.Conn, error) {
+		return nil, errors.New("network is down")
+	})
+	logger := slog.New(slog.DiscardHandler)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // return as soon as the connect goroutine is launched
+
+	generate := map[string]func(*SessionService) error{
+		"text":  func(s *SessionService) error { _, err := s.GenerateQRCode(ctx); return err },
+		"image": func(s *SessionService) error { _, err := s.GenerateQRImage(ctx); return err },
+	}
+	for name, gen := range generate {
+		t.Run(name, func(t *testing.T) {
+			var gates []*connGate
+			for range 100 {
+				client := unreachableClient(nil, nil)
+				gate := newConnGate(client)
+				svc := &Service{client: client, gate: gate, Session: &SessionService{client: client, gate: gate, logger: logger}}
+				if err := gen(svc.Session); !errors.Is(err, context.Canceled) {
+					t.Fatalf("generate QR = %v, want context.Canceled", err)
+				}
+				svc.Disconnect()
+				gates = append(gates, gate)
+			}
+			time.Sleep(200 * time.Millisecond)
+			reopened := 0
+			for _, g := range gates {
+				if g.current().Err() == nil {
+					reopened++
+				}
+			}
+			if reopened > 0 {
+				t.Fatalf("%d of %d disconnected clients can dial again", reopened, len(gates))
+			}
+		})
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type closeRecorder struct {
+	io.Reader
+	closed bool
+}
+
+func (c *closeRecorder) Close() error { c.closed = true; return nil }
+
+// The gate can close just as the dial completes. The connection has no owner
+// then, so it must be closed and reported as a deliberate stop.
+func TestGateClosedAsDialCompletes(t *testing.T) {
+	gate := newConnGate(unreachableClient(nil, nil))
+	body := &closeRecorder{Reader: strings.NewReader("")}
+	transport := gatedTransport{gate: gate, base: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		gate.close()
+		return &http.Response{StatusCode: http.StatusSwitchingProtocols, Body: body}, nil
+	})}
+	req, err := http.NewRequest(http.MethodGet, "https://wsapi-test.invalid", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := transport.RoundTrip(req) //nolint:bodyclose // checked below
+	if resp != nil || !errors.Is(err, errConnGateClosed) {
+		t.Fatalf("RoundTrip = %v, %v, want %v", resp, err, errConnGateClosed)
+	}
+	if !body.closed {
+		t.Fatal("the connection was left open")
 	}
 }
