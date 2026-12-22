@@ -317,7 +317,7 @@ func (s *SessionService) RequestPasskey(ctx context.Context) (PasskeyState, erro
 	}
 	if !s.client.IsConnected() {
 		s.logger.Info("connecting to request a passkey challenge")
-		if err := s.client.Connect(); err != nil {
+		if err := s.Connect(); err != nil {
 			return PasskeyState{}, fmt.Errorf("%w: connecting to whatsapp: %v", ErrUpstream, err)
 		}
 		select {

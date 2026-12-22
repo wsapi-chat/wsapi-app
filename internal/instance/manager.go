@@ -279,6 +279,36 @@ func (m *Manager) DeleteInstance(ctx context.Context, id string) error {
 	return nil
 }
 
+// deviceService is the part of *whatsapp.Service unlinkDevice needs.
+type deviceService interface {
+	IsLoggedIn() bool
+	Disconnect()
+	DeleteDevice()
+}
+
+// unlinkDevice logs the device out of WhatsApp if it is logged in, and leaves
+// the service disconnected for good. It reports whether it was logged in.
+func unlinkDevice(ctx context.Context, svc deviceService, logout func(context.Context) error, logger *slog.Logger) bool {
+	if !svc.IsLoggedIn() {
+		svc.DeleteDevice()
+		return false
+	}
+	// Bounded separately so a stalled logout still leaves time for the store
+	// delete that follows.
+	ctx, cancel := context.WithTimeout(ctx, logoutTimeout)
+	defer cancel()
+	if err := logout(ctx); err != nil {
+		logger.Warn("logout before delete failed, forcing disconnect", "error", err)
+		svc.DeleteDevice()
+		return true
+	}
+	// A successful logout only disconnects the client. If the connection
+	// dropped meanwhile, whatsmeow may already be reconnecting, and with the
+	// device gone that loop would fail forever.
+	svc.Disconnect()
+	return true
+}
+
 // teardownAndDelete releases the instance's runtime resources and removes its
 // row. It must run without m.mu held.
 func (m *Manager) teardownAndDelete(ctx context.Context, id string, inst *Instance, present bool) error {
@@ -288,20 +318,7 @@ func (m *Manager) teardownAndDelete(ctx context.Context, id string, inst *Instan
 		// Log out from WhatsApp to unlink the device, then clean up.
 		wasLoggedIn := false
 		if inst.Service != nil {
-			wasLoggedIn = inst.Service.IsLoggedIn()
-			if wasLoggedIn {
-				// Bounded separately so a stalled logout still leaves time
-				// for the store delete below.
-				logoutCtx, cancelLogout := context.WithTimeout(ctx, logoutTimeout)
-				err := inst.Service.Session.Logout(logoutCtx)
-				cancelLogout()
-				if err != nil {
-					inst.Logger.Warn("logout before delete failed, forcing disconnect", "error", err)
-					inst.Service.DeleteDevice()
-				}
-			} else {
-				inst.Service.DeleteDevice()
-			}
+			wasLoggedIn = unlinkDevice(ctx, inst.Service, inst.Service.Session.Logout, inst.Logger)
 		}
 
 		// client.Logout() does not emit a LoggedOut event, so publish

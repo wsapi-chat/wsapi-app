@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+
+- `failed to connect whatsapp` is no longer logged for errors that are retried (network, DNS, 5xx). Look for whatsmeow's `Initial connection failed but reconnecting in background` and `Error reconnecting after autoreconnect sleep` instead, both at error level
+
+### Fixed
+
+- **Paired instances now reconnect when the first connection fails at startup.** If WhatsApp could not be reached while the server was starting (DNS or network failure, 5xx), the instance stayed disconnected until it was restarted by hand. It now keeps retrying in the background, as it already did when an established connection dropped. The wait between attempts grows by 2 seconds each time, so after a long outage an instance can take a few minutes to come back; restart it to retry immediately
+- Restarting, deleting or shutting down an instance now stops its background reconnect attempts. Before, they went on if the instance was offline at that moment. Stopping an instance also no longer waits for a dial in progress; if the connection is already open and in its handshake, it can still wait for that, up to 20 seconds
+
 ## [3.3.0] - 2026-11-25
 
 ### Changed

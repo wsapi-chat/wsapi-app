@@ -16,6 +16,7 @@ import (
 // SessionService wraps the whatsmeow client for session management operations.
 type SessionService struct {
 	client         *whatsmeow.Client
+	gate           *connGate
 	logger         *slog.Logger
 	pairClientType string
 	pairClientOS   string
@@ -48,6 +49,7 @@ func (s *SessionService) resolvePairClient() pairClientInfo {
 
 // Connect establishes a connection to WhatsApp.
 func (s *SessionService) Connect() error {
+	s.gate.open()
 	return s.client.Connect()
 }
 
@@ -160,6 +162,9 @@ func (s *SessionService) GenerateQRImage(ctx context.Context) ([]byte, error) {
 	}
 	qrChan := drainQRChannel(rawQRChan, qrSessionMaxLifetime)
 
+	// Opened here and not in the goroutine: a Service.Disconnect that lands
+	// before the goroutine runs must win.
+	s.gate.open()
 	go func() {
 		if err := s.client.Connect(); err != nil {
 			s.logger.Error("failed to connect for QR", "error", err)
@@ -216,6 +221,9 @@ func (s *SessionService) GenerateQRCode(ctx context.Context) (string, error) {
 	}
 	qrChan := drainQRChannel(rawQRChan, qrSessionMaxLifetime)
 
+	// Opened here and not in the goroutine: a Service.Disconnect that lands
+	// before the goroutine runs must win.
+	s.gate.open()
 	go func() {
 		if err := s.client.Connect(); err != nil {
 			s.logger.Error("failed to connect for QR", "error", err)
@@ -255,7 +263,7 @@ func (s *SessionService) GeneratePairCode(ctx context.Context, phone string) (st
 	s.clearPasskey()
 
 	s.client.Disconnect()
-	_ = s.client.Connect()
+	_ = s.Connect()
 
 	// Allow the connection to establish before requesting a pair code.
 	time.Sleep(3 * time.Second)
