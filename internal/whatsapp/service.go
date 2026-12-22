@@ -18,6 +18,7 @@ import (
 // Service wraps a whatsmeow client and exposes domain-specific sub-services.
 type Service struct {
 	client    *whatsmeow.Client
+	gate      *connGate
 	container *sqlstore.Container
 	logger    *slog.Logger
 
@@ -66,8 +67,11 @@ func NewService(ctx context.Context, container *sqlstore.Container, deviceID str
 	waClient := whatsmeow.NewClient(deviceStore, NewSlogAdapter(waLogger))
 	waClient.EmitAppStateEventsOnFullSync = true
 
+	gate := newConnGate(waClient)
+
 	svc := &Service{
 		client:    waClient,
+		gate:      gate,
 		container: container,
 		logger:    logger,
 	}
@@ -80,7 +84,7 @@ func NewService(ctx context.Context, container *sqlstore.Container, deviceID str
 	svc.Account = &UserMeService{client: waClient, logger: logger}
 	svc.Users = &UserService{client: waClient, logger: logger}
 	svc.Media = &MediaService{dl: waClient, logger: logger, maxFileSize: maxMediaFileSize, slots: mediaDownloadSlots}
-	svc.Session = &SessionService{client: waClient, logger: logger}
+	svc.Session = &SessionService{client: waClient, gate: gate, logger: logger}
 	// Passkey pairing state is tracked from the client's own event stream so
 	// it works for QR and pair-code pairings alike.
 	waClient.AddEventHandler(svc.Session.handlePasskeyEvent)
@@ -126,6 +130,7 @@ func (s *Service) Client() *whatsmeow.Client {
 // is restarted. Unpaired devices get the error back so the caller can report it.
 func (s *Service) Connect() error {
 	s.configureInitialReconnect()
+	s.gate.open()
 	return s.client.Connect()
 }
 
@@ -137,10 +142,12 @@ func (s *Service) configureInitialReconnect() {
 	s.client.InitialAutoReconnect = s.client.Store.ID != nil
 }
 
-// Disconnect tears down the WhatsApp connection. It must reach whatsmeow even
-// when there is no live connection: that is what stops a background reconnect
-// loop, which would otherwise outlive a restarted or deleted instance.
+// Disconnect tears down the WhatsApp connection and stops any background
+// reconnect loop, which would otherwise outlive a restarted or deleted
+// instance. It must do so even when there is no live connection. The gate is
+// closed first so that client.Disconnect does not wait for a dial in progress.
 func (s *Service) Disconnect() {
+	s.gate.close()
 	s.client.Disconnect()
 }
 
