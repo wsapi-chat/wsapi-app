@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-12-22
+
 ### Changed
 
 - `failed to connect whatsapp` is no longer logged for errors that are retried (network, DNS, 5xx). Look for whatsmeow's `Initial connection failed but reconnecting in background` and `Error reconnecting after autoreconnect sleep` instead, both at error level
