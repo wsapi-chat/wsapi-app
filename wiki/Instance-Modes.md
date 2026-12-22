@@ -12,6 +12,10 @@ WSAPI supports two instance modes, controlled by `WSAPI_INSTANCE_MODE` (or `inst
 | Instance persistence (`wsapi_instances` table) | Not used | Automatic |
 | Config source | Environment variables / config.yaml | Admin API + defaults from env/yaml |
 
+## Connecting on Startup
+
+In both modes, instances with a paired device connect to WhatsApp when the server starts. If WhatsApp cannot be reached at that moment (no network, DNS failure, 5xx), the server still starts and the instance keeps retrying in the background with a growing delay until it connects, the same way it recovers from a dropped connection. Restarting or deleting the instance stops the previous retries. `GET /session/status` reports `isConnected: false` in the meantime.
+
 ## Single Mode
 
 Single mode is the simplest way to run WSAPI — one WhatsApp session with no instance management overhead.

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+
+- **Paired instances now reconnect when the first connection fails at startup.** If WhatsApp could not be reached while the server was starting (DNS or network failure, 5xx), the instance stayed disconnected until it was restarted by hand. It now keeps retrying in the background, as it already did when an established connection dropped. Restarting or deleting an instance now stops those retries; before, they went on in the background if the instance was offline at that moment
+
 ## [3.3.0] - 2026-11-25
 
 ### Changed

@@ -118,15 +118,30 @@ func (s *Service) Client() *whatsmeow.Client {
 }
 
 // Connect establishes the WhatsApp connection.
+//
+// For a paired device, a first attempt that fails with a retryable error
+// (network, DNS, 5xx) keeps retrying in the background, as an established
+// connection does after a drop, and Connect returns nil. Without this, an
+// instance whose first attempt fails at startup stays disconnected until it
+// is restarted. Unpaired devices get the error back so the caller can report it.
 func (s *Service) Connect() error {
+	s.configureInitialReconnect()
 	return s.client.Connect()
 }
 
-// Disconnect tears down the WhatsApp connection.
+// configureInitialReconnect enables whatsmeow's background retry of a failed
+// first connection only when the device is paired. whatsmeow's reconnect loop
+// exits at once without a device ID, so enabling it for an unpaired device
+// would swallow the connect error and leave nothing retrying.
+func (s *Service) configureInitialReconnect() {
+	s.client.InitialAutoReconnect = s.client.Store.ID != nil
+}
+
+// Disconnect tears down the WhatsApp connection. It must reach whatsmeow even
+// when there is no live connection: that is what stops a background reconnect
+// loop, which would otherwise outlive a restarted or deleted instance.
 func (s *Service) Disconnect() {
-	if s.client.IsConnected() {
-		s.client.Disconnect()
-	}
+	s.client.Disconnect()
 }
 
 // IsConnected reports whether the client is connected.
