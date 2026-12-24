@@ -323,16 +323,17 @@ func (m *Manager) teardownAndDelete(ctx context.Context, id string, inst *Instan
 
 		// client.Logout() does not emit a LoggedOut event, so publish
 		// explicitly before closing the publisher.
-		if wasLoggedIn && inst.Publisher != nil {
+		pub := inst.Publisher()
+		if wasLoggedIn && pub != nil {
 			logoutEvt := event.NewEvent(id, event.TypeLoggedOut, event.SessionLoggedOutEvent{
 				Reason: "instance_deleted",
 			})
-			if err := inst.Publisher.Publish(ctx, logoutEvt); err != nil {
+			if err := pub.Publish(ctx, logoutEvt); err != nil {
 				inst.Logger.Error("failed to publish logout event", "error", err)
 			}
 		}
-		if inst.Publisher != nil {
-			_ = inst.Publisher.Close()
+		if pub != nil {
+			_ = pub.Close()
 		}
 		if inst.Dedup != nil {
 			inst.Dedup.Close()
@@ -349,7 +350,8 @@ func (m *Manager) teardownAndDelete(ctx context.Context, id string, inst *Instan
 }
 
 // UpdateInstanceConfig updates the configuration of an existing instance,
-// persists the change, and recreates its publisher.
+// persists the change, and replaces its publisher and event filters. Events
+// that arrive afterwards use the new ones; no restart is needed.
 func (m *Manager) UpdateInstanceConfig(ctx context.Context, id string, cfg config.InstanceConfig) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -357,11 +359,6 @@ func (m *Manager) UpdateInstanceConfig(ctx context.Context, id string, cfg confi
 	inst, ok := m.lookup(id)
 	if !ok {
 		return fmt.Errorf("instance %s not found", id)
-	}
-
-	// Close old publisher before replacing.
-	if inst.Publisher != nil {
-		_ = inst.Publisher.Close()
 	}
 
 	m.logConfigResolution("instance update", id, &cfg)
@@ -372,7 +369,12 @@ func (m *Manager) UpdateInstanceConfig(ctx context.Context, id string, cfg confi
 	cfg.EventFilters = event.StripSystemEvents(cfg.EventFilters)
 
 	inst.Config = cfg
-	inst.Publisher = m.pubFact.Create(id, cfg.WebhookURL, cfg.SigningSecret, publishEventsEnabled(&cfg))
+	pub := m.pubFact.Create(id, cfg.WebhookURL, cfg.SigningSecret, publishEventsEnabled(&cfg))
+	// Swap before closing, so the event handler never picks up a publisher
+	// that is already closed.
+	if old := inst.setSink(pub, cfg.EventFilters); old != nil {
+		_ = old.Close()
+	}
 
 	// Persist updated record.
 	rec := whatsapp.InstanceRecord{
@@ -471,8 +473,8 @@ func (m *Manager) RestartInstance(ctx context.Context, id string) error {
 	if inst.Service != nil {
 		inst.Service.Disconnect()
 	}
-	if inst.Publisher != nil {
-		_ = inst.Publisher.Close()
+	if pub := inst.Publisher(); pub != nil {
+		_ = pub.Close()
 	}
 	if inst.Dedup != nil {
 		inst.Dedup.Close()
@@ -506,11 +508,15 @@ func (m *Manager) HandleLogout(ctx context.Context, id string) {
 	m.mu.RLock()
 	inst, ok := m.lookup(id)
 	m.mu.RUnlock()
-	if ok && inst.Publisher != nil {
+	var pub publisher.Publisher
+	if ok {
+		pub = inst.Publisher()
+	}
+	if pub != nil {
 		logoutEvt := event.NewEvent(id, event.TypeLoggedOut, event.SessionLoggedOutEvent{
 			Reason: "api_logout",
 		})
-		if err := inst.Publisher.Publish(ctx, logoutEvt); err != nil {
+		if err := pub.Publish(ctx, logoutEvt); err != nil {
 			m.logger.Error("failed to publish logout event", "id", id, "error", err)
 		}
 	}
@@ -527,8 +533,8 @@ func (m *Manager) Shutdown() {
 		if inst.Service != nil {
 			inst.Service.Disconnect()
 		}
-		if inst.Publisher != nil {
-			_ = inst.Publisher.Close()
+		if pub := inst.Publisher(); pub != nil {
+			_ = pub.Close()
 		}
 		if inst.Dedup != nil {
 			inst.Dedup.Close()
@@ -546,14 +552,7 @@ func (m *Manager) Shutdown() {
 func (m *Manager) buildInstance(ctx context.Context, id, deviceID string, cfg config.InstanceConfig) *Instance {
 	instLogger := m.logger.With("instanceId", id)
 	pub := m.pubFact.Create(id, cfg.WebhookURL, cfg.SigningSecret, publishEventsEnabled(&cfg))
-
-	inst := &Instance{
-		ID:        id,
-		Config:    cfg,
-		Publisher: pub,
-		Dedup:     event.NewDedup(2 * time.Hour),
-		Logger:    instLogger,
-	}
+	inst := newInstance(id, cfg, pub, instLogger)
 
 	if err := m.initService(ctx, inst, deviceID); err != nil {
 		instLogger.Error("failed to create whatsapp service", "error", err)
@@ -568,9 +567,7 @@ func (m *Manager) buildInstance(ctx context.Context, id, deviceID string, cfg co
 func (m *Manager) initService(ctx context.Context, inst *Instance, deviceID string) error {
 	id := inst.ID
 	instLogger := inst.Logger
-	pub := inst.Publisher
 	cfg := inst.Config
-	dedup := inst.Dedup
 
 	waInstLogger := m.waLogger.With("instanceId", id)
 	svc, err := whatsapp.NewService(ctx, m.container, deviceID, instLogger, waInstLogger, m.chatStore, m.contactStore, m.historySyncStore, m.cfg.MediaMaxFileSizeBytes(), m.mediaDownloadSlots, m.cfg.Whatsmeow.SendTimeoutDuration())
@@ -654,9 +651,7 @@ func (m *Manager) initService(ctx context.Context, inst *Instance, deviceID stri
 							if syncType == waHistorySync.HistorySync_RECENT && e.Data.GetProgress() >= 100 {
 								initialSyncPublished.Do(func() {
 									syncEvt := event.NewEvent(id, event.TypeInitialSyncFinished, event.InitialSyncFinishedEvent{})
-									if err := pub.Publish(context.Background(), syncEvt); err != nil {
-										instLogger.Error("failed to publish event", "type", syncEvt.EventType, "error", err)
-									}
+									inst.deliver(context.Background(), syncEvt)
 								})
 							}
 						}
@@ -726,9 +721,7 @@ func (m *Manager) initService(ctx context.Context, inst *Instance, deviceID stri
 			logoutEvt := event.NewEvent(id, event.TypeLoggedOut, event.SessionLoggedOutEvent{
 				Reason: e.Reason.String(),
 			})
-			if err := pub.Publish(context.Background(), logoutEvt); err != nil {
-				instLogger.Error("failed to publish event", "type", logoutEvt.EventType, "error", err)
-			}
+			inst.deliver(context.Background(), logoutEvt)
 			// Rebuild the service with a fresh device store so re-pairing
 			// works without FK constraint violations. This runs async because
 			// we are inside the old client's event handler goroutine.
@@ -787,33 +780,9 @@ func (m *Manager) initService(ctx context.Context, inst *Instance, deviceID stri
 			return
 		}
 
-		// Check event filters. System events (logged_in, logged_out,
-		// logged_error, initial_sync_finished) are always delivered.
-		if len(cfg.EventFilters) > 0 && !event.IsSystemEvent(projected.EventType) {
-			matched := false
-			for _, f := range cfg.EventFilters {
-				if f == projected.EventType {
-					matched = true
-					break
-				}
-			}
-			if !matched {
-				return
-			}
-		}
-
-		// Deduplicate message events by whatsmeow message ID to prevent
-		// duplicate deliveries (e.g. unavailable message retry flow).
-		if msg, ok := projected.Data.(event.MessageEvent); ok {
-			if dedup.Contains(msg.ID) {
-				instLogger.Debug("duplicate message event discarded", "messageId", msg.ID)
-				return
-			}
-		}
-
-		if err := pub.Publish(context.Background(), projected); err != nil {
-			instLogger.Error("failed to publish event", "type", projected.EventType, "error", err)
-		}
+		// A config update can replace the filters and the publisher while this
+		// handler keeps running, so deliver reads them per event.
+		inst.deliver(context.Background(), projected)
 	})
 
 	// Auto-connect if the device has been paired.

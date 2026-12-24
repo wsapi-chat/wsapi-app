@@ -184,7 +184,7 @@ func (h *SessionHandler) FlushHistory(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	go func() {
 		defer cancel()
-		inst.Service.HistorySync.FlushHistory(ctx, inst.Publisher, inst.ID)
+		inst.Service.HistorySync.FlushHistory(ctx, inst.Publisher(), inst.ID)
 	}()
 
 	h.JSON(w, http.StatusAccepted, map[string]string{"status": "ok"})

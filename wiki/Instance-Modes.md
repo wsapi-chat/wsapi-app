@@ -83,6 +83,20 @@ curl -X POST http://localhost:8080/admin/instances \
   }'
 ```
 
+**Update an instance:**
+
+```bash
+curl -X PUT http://localhost:8080/admin/instances/instance-1/config \
+  -H "X-Api-Key: my-admin-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "apiKey": "custom-key",
+    "webhookUrl": "https://example.com/new-webhook"
+  }'
+```
+
+The request replaces the whole configuration: fields you leave out go back to their global defaults, so send every field you want to keep. Changes apply without restarting the instance, and the next event uses the new webhook URL, signing secret, event filters and `publishEvents`. The exception is `historySync`, which needs a restart (`PUT /admin/instances/{id}/restart`) to start or stop caching messages.
+
 **Use instance endpoints:**
 
 ```bash

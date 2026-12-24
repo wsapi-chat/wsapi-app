@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+
+- **`PUT /admin/instances/{id}/config` now changes event delivery right away.** A new `webhookUrl`, `signingSecret`, `eventFilters` or `publishEvents` was saved, but events kept using the previous values until the instance was restarted. The request replaces the whole configuration, as before: fields you leave out go back to their global defaults, and that now also takes effect immediately. A `historySync` change still needs a restart to start or stop caching messages
+
 ## [3.3.1] - 2026-12-22
 
 ### Changed

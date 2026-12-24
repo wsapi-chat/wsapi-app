@@ -28,13 +28,20 @@ curl -X POST http://localhost:8080/admin/instances \
   }'
 ```
 
-Or update an existing instance:
+Or update an existing instance, then restart it so it starts caching messages. The update replaces the whole configuration, so include every other field you want to keep:
 
 ```bash
 curl -X PUT http://localhost:8080/admin/instances/my-instance/config \
   -H "X-Api-Key: my-admin-key" \
   -H "Content-Type: application/json" \
-  -d '{"historySync": true}'
+  -d '{
+    "apiKey": "custom-key",
+    "webhookUrl": "https://example.com/webhook",
+    "historySync": true
+  }'
+
+curl -X PUT http://localhost:8080/admin/instances/my-instance/restart \
+  -H "X-Api-Key: my-admin-key"
 ```
 
 ## How It Works
