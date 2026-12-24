@@ -349,9 +349,10 @@ func (m *Manager) teardownAndDelete(ctx context.Context, id string, inst *Instan
 	return nil
 }
 
-// UpdateInstanceConfig updates the configuration of an existing instance,
-// persists the change, and replaces its publisher and event filters. Events
-// that arrive afterwards use the new ones; no restart is needed.
+// UpdateInstanceConfig persists a new configuration for an existing instance
+// and then replaces its publisher and event filters. Events that arrive
+// afterwards use the new ones; no restart is needed. If persisting fails, the
+// instance keeps running with its previous configuration.
 func (m *Manager) UpdateInstanceConfig(ctx context.Context, id string, cfg config.InstanceConfig) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -368,15 +369,7 @@ func (m *Manager) UpdateInstanceConfig(ctx context.Context, id string, cfg confi
 	// appear in user-configured filter lists.
 	cfg.EventFilters = event.StripSystemEvents(cfg.EventFilters)
 
-	inst.Config = cfg
-	pub := m.pubFact.Create(id, cfg.WebhookURL, cfg.SigningSecret, publishEventsEnabled(&cfg))
-	// Swap before closing, so the event handler never picks up a publisher
-	// that is already closed.
-	if old := inst.setSink(pub, cfg.EventFilters); old != nil {
-		_ = old.Close()
-	}
-
-	// Persist updated record.
+	// Persist first, so a failed update changes nothing.
 	rec := whatsapp.InstanceRecord{
 		ID:            id,
 		APIKey:        cfg.APIKey,
@@ -388,6 +381,14 @@ func (m *Manager) UpdateInstanceConfig(ctx context.Context, id string, cfg confi
 	}
 	if err := m.store.SaveInstance(ctx, rec); err != nil {
 		return fmt.Errorf("persist instance update: %w", err)
+	}
+
+	inst.Config = cfg
+	pub := m.pubFact.Create(id, cfg.WebhookURL, cfg.SigningSecret, publishEventsEnabled(&cfg))
+	// Swap before closing, so the event handler never picks up a publisher
+	// that is already closed.
+	if old := inst.setSink(pub, cfg.EventFilters); old != nil {
+		_ = old.Close()
 	}
 
 	m.logger.Info("instance config updated", "id", id)

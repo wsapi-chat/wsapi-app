@@ -60,8 +60,9 @@ func (i *Instance) Publisher() publisher.Publisher {
 
 // setSink installs pub and filters and returns the publisher they replace, or
 // nil. The caller closes the old one after the swap. An event that loaded it
-// just before may still be published on it, which is safe because closing a
-// per-instance publisher releases nothing.
+// just before may still be published on it, which is safe because
+// per-instance publishers use shared connections and closing one releases
+// nothing.
 func (i *Instance) setSink(pub publisher.Publisher, filters []string) publisher.Publisher {
 	if old := i.sink.Swap(&eventSink{pub: pub, filters: filters}); old != nil {
 		return old.pub

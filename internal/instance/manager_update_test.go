@@ -220,6 +220,31 @@ func TestUpdateConfigChangesEventFilters(t *testing.T) {
 	wantEvents(t, fact, []string{event.TypeMessage}, []string{event.TypeLoginError}, []string{event.TypeMessage})
 }
 
+// A failed save must leave the instance as it was: the caller gets an error, and
+// the stored configuration is still the previous one.
+func TestUpdateConfigSaveFailureChangesNothing(t *testing.T) {
+	m, fact := newUpdateTestManager(t, config.InstanceConfig{APIKey: "old-key", WebhookURL: "https://old.example.com/hook"})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // makes the save fail
+	err := m.UpdateInstanceConfig(ctx, updateTestID, config.InstanceConfig{
+		APIKey:       "new-key",
+		WebhookURL:   "https://new.example.com/hook",
+		EventFilters: []string{event.TypeChatPresence},
+	})
+	if err == nil {
+		t.Fatal("expected the save failure to surface")
+	}
+
+	inst, _ := m.GetInstanceDirect(updateTestID)
+	if inst.Config.APIKey != "old-key" || inst.Config.WebhookURL != "https://old.example.com/hook" || len(inst.Config.EventFilters) != 0 {
+		t.Errorf("config changed to %+v", inst.Config)
+	}
+	// Still delivered, by the original publisher, which is still open.
+	dispatch(t, m, textMessage("m1"))
+	wantEvents(t, fact, []string{event.TypeMessage})
+}
+
 // Updates race with events arriving on the WhatsApp client's goroutine. Every
 // event must land on some publisher. Meant to run with -race.
 func TestUpdateConfigConcurrentWithEvents(t *testing.T) {

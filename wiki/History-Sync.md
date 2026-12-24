@@ -121,6 +121,8 @@ curl -X POST http://localhost:8080/session/flush-history \
 
 The endpoint returns `202 Accepted` immediately. Messages are published asynchronously — your webhook or Redis stream will receive `message_history_sync` events grouped by chat.
 
+If you change the instance configuration while a flush is running, the remaining events use the new webhook URL, signing secret and `publishEvents`. The cache is still cleared at the end, so wait for the flush to finish before disabling publishing or removing the webhook.
+
 ### Request on-demand history for a specific chat
 
 You can also request history for a specific chat at any time (the device must be paired):
