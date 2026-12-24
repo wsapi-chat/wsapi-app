@@ -34,3 +34,9 @@ Cloud Account APIs and SSE delivery are separate Cloud features. The OSS adminis
 ## OSS 3.3.1
 
 - Paired instances that cannot reach WhatsApp at startup now keep retrying in the background. If you alert on the log line `failed to connect whatsapp`, note that it is no longer logged for errors that are retried; look for `Initial connection failed but reconnecting in background` and `Error reconnecting after autoreconnect sleep` instead.
+
+## OSS 3.3.2
+
+- **`PUT /admin/instances/{id}/config` replaces the whole configuration and takes effect immediately.** Fields you leave out go back to their global defaults. If you omit `webhookUrl` and there is no global default, webhook delivery stops at once, system events included; before, it went on until the instance was restarted. Check that your integration sends every field you want to keep, not only the ones that change.
+- You no longer need to restart an instance after changing `webhookUrl`, `signingSecret`, `eventFilters` or `publishEvents`. A `historySync` change still needs a restart to start or stop caching messages.
+- Do not disable publishing or remove the webhook while a `POST /session/flush-history` is running: the history still to be sent is discarded.

@@ -6,11 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [3.3.2] - 2026-12-24
+
 ### Fixed
 
 - **`PUT /admin/instances/{id}/config` now changes event delivery right away.** A new `webhookUrl`, `signingSecret`, `eventFilters` or `publishEvents` was saved, but events kept using the previous values until the instance was restarted. The request replaces the whole configuration, as before: fields you leave out go back to their global defaults, and that now also takes effect immediately. A `historySync` change still needs a restart to start or stop caching messages
-- If the new instance configuration cannot be saved, `PUT /admin/instances/{id}/config` still returns an error, but now leaves the instance unchanged. Before, values such as `apiKey` stayed in effect until the next restart
+- If the new instance configuration cannot be saved, `PUT /admin/instances/{id}/config` still returns an error, but now leaves the instance unchanged. Before, values such as `apiKey` stayed in effect until the server was restarted
 - With `WSAPI_HTTP_PROXY`, webhook deliveries of all instances share their proxy connections, and idle ones are closed after 90 seconds. Before, each instance restart could leave an open connection behind
+- A `POST /session/flush-history` in progress now follows configuration updates: the events still to be sent use the new webhook URL, signing secret and `publishEvents`. If publishing is disabled or the webhook is removed meanwhile, the remaining history is discarded, so wait for the flush to finish first
 
 ## [3.3.1] - 2026-12-22
 
