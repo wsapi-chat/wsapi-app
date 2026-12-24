@@ -23,7 +23,10 @@ type HistorySyncService struct {
 // FlushHistory reads all cached history sync messages from the DB, publishes
 // them as message_history_sync events (one per chat, chunked at 500 messages),
 // and deletes the cache. It is intended to run asynchronously in a goroutine.
-func (s *HistorySyncService) FlushHistory(ctx context.Context, pub publisher.Publisher, instanceID string) {
+//
+// currentPub is called for every event, because a config update can replace the
+// instance's publisher during a long flush.
+func (s *HistorySyncService) FlushHistory(ctx context.Context, currentPub func() publisher.Publisher, instanceID string) {
 	if s.client.Store.ID == nil {
 		s.logger.Warn("flush history: device not paired")
 		return
@@ -64,7 +67,7 @@ func (s *HistorySyncService) FlushHistory(ctx context.Context, pub publisher.Pub
 				buffer = append(buffer, msg)
 
 				if len(buffer) >= historySyncChunkSize {
-					s.publishChunk(ctx, pub, instanceID, chatJID, buffer)
+					s.publishChunk(ctx, currentPub(), instanceID, chatJID, buffer)
 					buffer = nil
 				}
 			}
@@ -76,7 +79,7 @@ func (s *HistorySyncService) FlushHistory(ctx context.Context, pub publisher.Pub
 
 		// Publish remaining messages for this chat.
 		if len(buffer) > 0 {
-			s.publishChunk(ctx, pub, instanceID, chatJID, buffer)
+			s.publishChunk(ctx, currentPub(), instanceID, chatJID, buffer)
 		}
 	}
 

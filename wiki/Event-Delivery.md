@@ -120,8 +120,14 @@ An empty filter list means **all events** are published.
 curl -X PUT http://localhost:8080/admin/instances/my-instance/config \
   -H "X-Api-Key: my-admin-key" \
   -H "Content-Type: application/json" \
-  -d '{"eventFilters": ["message", "message_read"]}'
+  -d '{
+    "apiKey": "custom-key",
+    "webhookUrl": "https://example.com/webhook",
+    "eventFilters": ["message", "message_read"]
+  }'
 ```
+
+The new filters apply to the next event, without restarting the instance. The request replaces the whole configuration, so include every field you want to keep. See [Instance Modes](Instance-Modes#multi-mode).
 
 Or via environment variable:
 

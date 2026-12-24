@@ -157,6 +157,13 @@ paths:
       tags: [Instances]
       summary: Update instance configuration
       operationId: updateInstanceConfig
+      description: |
+        Replaces the whole instance configuration. Omitted fields go back to their global
+        defaults, so send every field you want to keep.
+
+        Changes apply without restarting the instance: the next event uses the new
+        `webhookUrl`, `signingSecret`, `eventFilters` and `publishEvents`. The exception is
+        `historySync`: restart the instance for it to start or stop caching messages.
       security:
         - AdminAuth: []
       parameters:
