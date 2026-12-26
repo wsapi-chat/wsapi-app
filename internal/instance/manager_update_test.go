@@ -73,6 +73,13 @@ const updateTestID = "ins_update"
 // way the server builds it, so its real event handler is registered.
 func newUpdateTestManager(t *testing.T, cfg config.InstanceConfig) (*Manager, *recordingFactory) {
 	t.Helper()
+	m, fact, _ := newUpdateTestManagerDB(t, cfg)
+	return m, fact
+}
+
+// newUpdateTestManagerDB also returns the database behind the manager's stores.
+func newUpdateTestManagerDB(t *testing.T, cfg config.InstanceConfig) (*Manager, *recordingFactory, *sql.DB) {
+	t.Helper()
 	ctx := context.Background()
 	logger := slog.New(slog.DiscardHandler)
 	dsn := "file:" + filepath.Join(t.TempDir(), "test.db") + "?_pragma=foreign_keys(1)"
@@ -104,7 +111,7 @@ func newUpdateTestManager(t *testing.T, cfg config.InstanceConfig) (*Manager, *r
 	if inst.Service == nil {
 		t.Fatal("instance has no WhatsApp service")
 	}
-	return m, fact
+	return m, fact, db
 }
 
 // dispatch hands evt to the instance's registered handler, as whatsmeow does.

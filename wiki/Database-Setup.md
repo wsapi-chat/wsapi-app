@@ -10,7 +10,7 @@ The database contains whatsmeow's own tables (device sessions, encryption keys, 
 |-------|---------|
 | `wsapi_chats` | Tracked chats with last activity timestamps |
 | `wsapi_contacts` | Synced contacts with name and addressbook info |
-| `wsapi_history_sync_messages` | Cached history sync messages (1-hour TTL) |
+| `wsapi_history_sync_messages` | Cached history sync messages (24-hour TTL) |
 | `wsapi_instances` | Instance records (multi mode only) |
 
 The `wsapi_chats`, `wsapi_contacts`, and `wsapi_history_sync_messages` tables have a foreign key on `our_jid` referencing `whatsmeow_device(jid)` with `ON DELETE CASCADE`, so records are automatically cleaned up when a device is deleted or logged out.

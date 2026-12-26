@@ -188,6 +188,10 @@ paths:
     put:
       tags: [Instances]
       summary: Restart an instance
+      description: |
+        Rebuilds the instance's WhatsApp client and reconnects it if it is paired. History
+        sync chunks still queued are dropped, so after pairing with `historySync` enabled,
+        wait for `initial_sync_finished` before restarting.
       operationId: restartInstance
       security:
         - AdminAuth: []
@@ -571,7 +575,7 @@ paths:
         which is only emitted when `historySync` is enabled and fires after the RECENT history
         sync completes and all messages have been cached.
         Requires the instance to have `historySync` enabled and the device to be paired.
-        Cached messages expire after 1 hour.
+        Cached messages expire after 24 hours.
       operationId: flushHistory
       parameters:
         - $ref: "#/components/parameters/XInstanceId"
@@ -3015,6 +3019,8 @@ paths:
       description: |
         Triggers an on-demand history sync request for the given chat. The response arrives
         asynchronously as a `message_history_sync` event via the configured publisher.
+        It is processed after the history sync chunks already queued for this instance, and
+        waits its turn if other instances are syncing (see `historySyncConcurrency`).
       operationId: requestChatMessages
       parameters:
         - $ref: "#/components/parameters/XInstanceId"

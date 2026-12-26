@@ -140,10 +140,27 @@ This triggers an on-demand history sync from WhatsApp, which produces `message_h
 ## Cache Details
 
 - Cached messages are stored in the `wsapi_history_sync_messages` table in the whatsmeow database
-- Cache entries have a **1-hour TTL** — expired rows are lazily cleaned up
+- Cache entries have a **24-hour TTL**, counted from when each chunk is cached — expired rows are lazily cleaned up
 - The cache is cleared after a successful flush
 - Messages are deduplicated by ID during flush
 - The `initial_sync_finished` event fires once per pairing (resets on each new `PairSuccess`)
+
+## Processing and Memory
+
+WhatsApp delivers history in chunks. Each instance downloads, stores and processes its chunks **one at a time, in arrival order**, and the rest wait in an in-memory queue that holds only the notifications, not the data. A process-wide limit caps how many chunks are in flight across all instances:
+
+```bash
+WSAPI_HISTORY_SYNC_CONCURRENCY=1   # default; 0 = unlimited
+```
+
+- Live messages are not held up by a sync in progress.
+- On-demand requests go through the same queue and limit, so their `message_history_sync` event arrives after the instance's chunks already waiting, and after its turn if other instances are syncing.
+- With the default limit, instances that pair at the same time take turns, so `initial_sync_finished` can arrive later for some of them.
+- Chunks still queued when an instance is restarted, logged out or deleted, or when the server stops, are dropped. Wait for `initial_sync_finished` before restarting an instance that has just been paired.
+- Each chunk has 10 minutes to download and store. If the download runs out of time, the chunk is logged as `history sync chunk download failed` and skipped, so it cannot hold up the other instances. If the last chunk of the initial sync is skipped, `initial_sync_finished` is not published; the messages cached so far can still be flushed.
+- If the 10 minutes run out while the chunk is being stored, it is logged as `history sync chunk storage timed out`. Its messages are still processed as usual, but the encryption secrets of those messages are not saved, so later poll votes, encrypted edits and similar updates to them cannot be decrypted. Other data of that chunk, such as phone number to LID mappings, may be missing too.
+
+Every processed chunk logs `history sync chunk processed` with its type, order, progress, compressed size, queue length, timings and heap size.
 
 ## Typical Consumer Flow
 

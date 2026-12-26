@@ -29,6 +29,34 @@ type Instance struct {
 	// deleting marks a delete in progress. Guarded by Manager.mu; lookups
 	// skip the instance so nothing uses a service that is being torn down.
 	deleting bool
+
+	// historySync downloads and dispatches history sync chunks for the
+	// current Service. Replaced together with Service; nil before the first
+	// service is built.
+	historySync *historySyncWorker
+}
+
+// stopHistorySync stops the history sync worker, discarding queued chunks.
+// The returned channel closes when the worker has exited.
+func (i *Instance) stopHistorySync() <-chan struct{} {
+	if i.historySync == nil {
+		done := make(chan struct{})
+		close(done)
+		return done
+	}
+	return i.historySync.stop()
+}
+
+// waitHistorySyncStop waits for a stopped worker to exit, for at most
+// historySyncStopTimeout. A chunk already in the event handler is finished
+// before the worker notices.
+func waitHistorySyncStop(ctx context.Context, done <-chan struct{}) {
+	ctx, cancel := context.WithTimeout(ctx, historySyncStopTimeout)
+	defer cancel()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 // eventSink pairs a publisher with its event filters, so a config update
