@@ -40,3 +40,10 @@ Cloud Account APIs and SSE delivery are separate Cloud features. The OSS adminis
 - **`PUT /admin/instances/{id}/config` replaces the whole configuration and takes effect immediately.** Fields you leave out go back to their global defaults. If you omit `webhookUrl` and there is no global default, webhook delivery stops at once, system events included; before, it went on until the instance was restarted. Check that your integration sends every field you want to keep, not only the ones that change.
 - You no longer need to restart an instance after changing `webhookUrl`, `signingSecret`, `eventFilters` or `publishEvents`. A `historySync` change still needs a restart to start or stop caching messages.
 - Do not disable publishing or remove the webhook while a `POST /session/flush-history` is running: the history still to be sent is discarded.
+
+## OSS 3.4.0
+
+- **History sync now runs in turns.** By default the server processes one history chunk at a time across all instances, which keeps memory bounded. If several instances pair at the same time, `initial_sync_finished` can arrive later for some of them, and so can the answers to `POST /chats/{chatId}/messages`. If you wait for them with a timeout, check that it is long enough.
+- To sync several instances in parallel, raise `WSAPI_HISTORY_SYNC_CONCURRENCY` (`historySyncConcurrency`, default `1`), at the cost of memory. `0` removes the limit, so instances no longer wait for each other, as before 3.4.0; each instance still processes its own chunks one at a time.
+- **Do not restart an instance or the server during a history sync.** The chunks still queued are dropped and are not requested again. After pairing an instance with `historySync` enabled, wait for `initial_sync_finished` first.
+- Cached history now lasts 24 hours instead of 1 hour, so you have more time to call `POST /session/flush-history`. History that is never flushed takes up database space for longer.
