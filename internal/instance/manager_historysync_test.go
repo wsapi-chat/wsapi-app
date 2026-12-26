@@ -111,7 +111,7 @@ func (p *recordingPublisher) received() []string {
 func TestHistorySyncHoldsOneChunkInMemory(t *testing.T) {
 	ctx := context.Background()
 	on := true
-	m, fact := newUpdateTestManager(t, config.InstanceConfig{HistorySync: &on})
+	m, fact, db := newUpdateTestManagerDB(t, config.InstanceConfig{HistorySync: &on})
 	inst, _ := m.GetInstanceDirect(updateTestID)
 
 	device := inst.Service.Client().Store
@@ -157,6 +157,14 @@ func TestHistorySyncHoldsOneChunkInMemory(t *testing.T) {
 	}
 	if len(rows) != chunks {
 		t.Errorf("%d chunks cached, want %d", len(rows), chunks)
+	}
+	// The first chunk has to survive a sync that takes hours.
+	var expireAt time.Time
+	if err := db.QueryRowContext(ctx, `SELECT expire_at FROM wsapi_history_sync_messages ORDER BY id LIMIT 1`).Scan(&expireAt); err != nil {
+		t.Fatalf("read expiry: %v", err)
+	}
+	if left := time.Until(expireAt); left < 23*time.Hour || left > 24*time.Hour {
+		t.Errorf("the first chunk expires in %s, want 24h", left)
 	}
 	inst.Service.HistorySync.FlushHistory(ctx, inst.Publisher, inst.ID)
 

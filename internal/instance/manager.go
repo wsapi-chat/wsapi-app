@@ -853,10 +853,16 @@ func skipChat(jid waTypes.JID) bool {
 	return jid.Server == waTypes.BroadcastServer || jid.User == "0"
 }
 
+// historyCacheTTL is how long a cached chunk stays available to flush. It runs
+// from the moment each chunk is cached, and chunks are cached one at a time and
+// in turns with other instances, so it has to outlast the whole sync: the first
+// chunks must still be there when initial_sync_finished is published.
+const historyCacheTTL = 24 * time.Hour
+
 // cacheHistorySyncMessages projects and caches history sync messages into the
 // wsapi_history_sync_messages table for later flushing via the API.
 func cacheHistorySyncMessages(client *whatsmeow.Client, e *waEvents.HistorySync, ourJID string, store *whatsapp.HistorySyncStore, pctx *event.ProjectorContext, logger *slog.Logger) {
-	expireAt := time.Now().Add(1 * time.Hour)
+	expireAt := time.Now().Add(historyCacheTTL)
 
 	for _, conv := range e.Data.Conversations {
 		if conv == nil {

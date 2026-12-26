@@ -32,6 +32,7 @@ type fakeHistoryClient struct {
 	block    chan struct{} // when set, downloads wait on it
 	mu       sync.Mutex
 	deleted  []string
+	stallDel chan struct{} // when set, DeleteMedia signals it and hangs
 	inflight chan struct{} // signalled when a download starts
 }
 
@@ -74,7 +75,12 @@ func (f *fakeHistoryClient) DownloadHistorySync(ctx context.Context, notif *waE2
 	}, nil
 }
 
-func (f *fakeHistoryClient) DeleteMedia(_ context.Context, _ whatsmeow.MediaType, directPath string, _ []byte, _ string) error {
+func (f *fakeHistoryClient) DeleteMedia(ctx context.Context, _ whatsmeow.MediaType, directPath string, _ []byte, _ string) error {
+	if f.stallDel != nil {
+		f.stallDel <- struct{}{}
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deleted = append(f.deleted, directPath)
@@ -367,5 +373,29 @@ func TestReplacingServiceStopsHistorySync(t *testing.T) {
 				t.Fatal("the rebuilt service has no running history sync worker")
 			}
 		})
+	}
+}
+
+// While the server copy of a chunk is being deleted, other instances can run,
+// but the next chunk of the same instance still waits.
+func TestHistorySyncSlotIsFreeDuringDelete(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	slots := make(chan struct{}, 1)
+	slow := &fakeHistoryClient{stallDel: make(chan struct{}), inflight: make(chan struct{}, 2)}
+	w1 := startHistorySyncWorker(context.Background(), slow, newRecorder(2).dispatch, slots, logger)
+	t.Cleanup(func() { <-w1.stop() })
+	w1.enqueue(notif(1))
+	w1.enqueue(notif(2))
+	<-slow.stallDel // chunk 1 is dispatched and its delete hangs
+	<-slow.inflight
+
+	r := newRecorder(1)
+	w2 := startHistorySyncWorker(context.Background(), &fakeHistoryClient{}, r.dispatch, slots, logger)
+	t.Cleanup(func() { <-w2.stop() })
+	w2.enqueue(notif(3))
+	r.wait(t)
+
+	if len(slow.inflight) != 0 {
+		t.Fatal("the next chunk of the same instance started before the delete ended")
 	}
 }

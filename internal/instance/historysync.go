@@ -39,9 +39,8 @@ type historySyncClient interface {
 //
 // whatsmeow downloads chunks one at a time but stores each one with
 // `go doStorage(...)`: unbounded, and every pending goroutine pins its whole
-// parsed HistorySync (~15 MB on a 5k-message chunk). Storage is slow (one
-// statement per message secret), so during a big sync they pile up and can
-// exhaust the process's memory.
+// parsed HistorySync. Storage is slow (one statement per message secret), so
+// during a big sync they pile up and can exhaust the process's memory.
 //
 // With Client.ManualHistorySyncDownload set, the event handler only queues
 // the notification, not the chunk it points to; this worker downloads, stores
@@ -187,6 +186,29 @@ func (w *historySyncWorker) run() {
 // process mirrors one iteration of whatsmeow's handleHistorySyncNotificationLoop
 // (message.go), with synchronous storage and a shared slot.
 func (w *historySyncWorker) process(notif *waE2E.HistorySyncNotification) {
+	// A malformed chunk must not kill the worker.
+	defer func() {
+		if r := recover(); r != nil {
+			w.logger.Error("history sync chunk panicked", "panic", r, "stack", string(debug.Stack()))
+		}
+	}()
+
+	if !w.processChunk(notif) {
+		return
+	}
+
+	// The chunk is out of memory by now, so this runs without the slot: a slow
+	// server must not hold up the other instances.
+	ctx, cancel := context.WithTimeout(w.ctx, w.deleteTimeout)
+	defer cancel()
+	if err := w.client.DeleteMedia(ctx, whatsmeow.MediaHistory, notif.GetDirectPath(), notif.GetFileEncSHA256(), notif.GetEncHandle()); err != nil {
+		w.logger.Warn("failed to delete history sync media from server", "error", err)
+	}
+}
+
+// processChunk downloads, stores and dispatches one chunk while holding a
+// shared slot. It reports whether the chunk was dispatched.
+func (w *historySyncWorker) processChunk(notif *waE2E.HistorySyncNotification) bool {
 	compressed := notif.GetFileLength()
 	if inline := notif.GetInitialHistBootstrapInlinePayload(); inline != nil {
 		compressed = uint64(len(inline))
@@ -197,18 +219,11 @@ func (w *historySyncWorker) process(notif *waE2E.HistorySyncNotification) {
 		select {
 		case w.slots <- struct{}{}:
 		case <-w.ctx.Done():
-			return
+			return false
 		}
 		defer func() { <-w.slots }()
 	}
 	semWait := time.Since(waitStart)
-
-	// A malformed chunk must not kill the worker.
-	defer func() {
-		if r := recover(); r != nil {
-			w.logger.Error("history sync chunk panicked", "panic", r, "stack", string(debug.Stack()))
-		}
-	}()
 
 	dlStart := time.Now()
 	dlCtx, dlCancel := context.WithTimeout(w.ctx, w.chunkTimeout)
@@ -218,7 +233,7 @@ func (w *historySyncWorker) process(notif *waE2E.HistorySyncNotification) {
 	dlDur := time.Since(dlStart)
 	if err != nil {
 		if w.ctx.Err() != nil {
-			return
+			return false
 		}
 		w.logger.Error("history sync chunk download failed",
 			"error", err,
@@ -227,11 +242,11 @@ func (w *historySyncWorker) process(notif *waE2E.HistorySyncNotification) {
 			"downloadStoreMs", dlDur.Milliseconds(),
 			"queueLen", w.queueLen(),
 		)
-		return
+		return false
 	}
 	// The instance was torn down while downloading: leave its stores alone.
 	if w.ctx.Err() != nil {
-		return
+		return false
 	}
 	// Storage is best effort in whatsmeow (errors are only logged), so a
 	// deadline hit during storage still returns the blob: dispatch it, but
@@ -247,13 +262,6 @@ func (w *historySyncWorker) process(notif *waE2E.HistorySyncNotification) {
 	w.dispatch(&waEvents.HistorySync{Data: blob, Notification: notif})
 	hDur := time.Since(hStart)
 
-	delCtx, delCancel := context.WithTimeout(w.ctx, w.deleteTimeout)
-	err = w.client.DeleteMedia(delCtx, whatsmeow.MediaHistory, notif.GetDirectPath(), notif.GetFileEncSHA256(), notif.GetEncHandle())
-	delCancel()
-	if err != nil {
-		w.logger.Warn("failed to delete history sync media from server", "error", err)
-	}
-
 	alloc, inuse := heapStats()
 	w.logger.Info("history sync chunk processed",
 		"syncType", blob.GetSyncType().String(),
@@ -268,6 +276,7 @@ func (w *historySyncWorker) process(notif *waE2E.HistorySyncNotification) {
 		"heapAllocBytes", alloc,
 		"heapInuseBytes", inuse,
 	)
+	return true
 }
 
 // heapStats returns the equivalents of MemStats.HeapAlloc and HeapInuse

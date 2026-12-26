@@ -13,12 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 
-- With the default `historySyncConcurrency`, instances that pair at the same time sync their history in turns, so `initial_sync_finished` can arrive later for some of them. Raise the limit to sync them in parallel, at the cost of memory
+- With the default `historySyncConcurrency`, instances that pair at the same time sync their history in turns, so `initial_sync_finished` can arrive later for some of them. Answers to on-demand history requests (`POST /chats/{chatId}/messages`) wait for their turn too. Raise the limit to sync in parallel, at the cost of memory
+- Cached history sync messages now expire after 24 hours instead of 1 hour, so the first chunks of a long sync are still there when `initial_sync_finished` arrives. History that is never flushed takes up database space for longer
 - Restarting an instance during a history sync now drops the chunks still queued. Before, the replaced client could go on processing them in the background. Wait for `initial_sync_finished` before restarting a newly paired instance
 
 ### Fixed
 
-- **Memory spikes during history sync.** Each instance now downloads, stores and processes history sync chunks one at a time, in order. Before, each chunk was stored in a background goroutine that kept it whole in memory; on large accounts they piled up faster than they were written and could exhaust the server's memory. Live messages are not delayed. A chunk whose download takes more than 10 minutes is skipped, so a stalled download no longer blocks the rest of the history
+- **Memory spikes during history sync.** Each instance now downloads, stores and processes history sync chunks one at a time, in order. Before, each chunk was stored in a background goroutine that kept it whole in memory; on large accounts they piled up faster than they were written and could exhaust the server's memory. Live messages are not delayed. A chunk whose download takes more than 10 minutes is skipped, so a stalled download no longer blocks the rest of the history. If the time runs out while the chunk is being stored, its messages are kept, but later poll votes and encrypted edits to them cannot be decrypted
 
 ## [3.3.2] - 2026-12-24
 
