@@ -38,16 +38,21 @@ type Manager struct {
 	logger             *slog.Logger
 	waLogger           *slog.Logger
 	mediaDownloadSlots chan struct{}
+	historySyncSlots   chan struct{}
 }
 
 // NewManager creates a new instance manager.
 //
-// The media-download semaphore is built here and shared by every instance, so
-// the concurrency cap applies process-wide.
+// The media-download and history sync semaphores are built here and shared by
+// every instance, so their concurrency caps apply process-wide.
 func NewManager(st *whatsapp.InstanceStore, container *sqlstore.Container, chatStore *whatsapp.ChatStore, contactStore *whatsapp.ContactStore, historySyncStore *whatsapp.HistorySyncStore, cfg *config.Config, pubFactory publisher.PublisherFactory, logger, waLogger *slog.Logger) *Manager {
 	var mediaSlots chan struct{}
 	if cfg.MediaMaxConcurrentDownloads > 0 {
 		mediaSlots = make(chan struct{}, cfg.MediaMaxConcurrentDownloads)
+	}
+	var historySlots chan struct{}
+	if cfg.HistorySyncConcurrency > 0 {
+		historySlots = make(chan struct{}, cfg.HistorySyncConcurrency)
 	}
 	return &Manager{
 		instances:          make(map[string]*Instance),
@@ -61,6 +66,7 @@ func NewManager(st *whatsapp.InstanceStore, container *sqlstore.Container, chatS
 		logger:             logger,
 		waLogger:           waLogger,
 		mediaDownloadSlots: mediaSlots,
+		historySyncSlots:   historySlots,
 	}
 }
 
@@ -315,6 +321,9 @@ func (m *Manager) teardownAndDelete(ctx context.Context, id string, inst *Instan
 	// A missing map entry is not a reason to stop. The store row may still be
 	// there, and this call is the only thing that can clear it.
 	if present {
+		// Stop history sync first so no chunk writes to stores being deleted.
+		waitHistorySyncStop(ctx, inst.stopHistorySync())
+
 		// Log out from WhatsApp to unlink the device, then clean up.
 		wasLoggedIn := false
 		if inst.Service != nil {
@@ -471,6 +480,7 @@ func (m *Manager) RestartInstance(ctx context.Context, id string) error {
 	}
 
 	// Close old resources.
+	inst.stopHistorySync()
 	if inst.Service != nil {
 		inst.Service.Disconnect()
 	}
@@ -531,6 +541,7 @@ func (m *Manager) Shutdown() {
 	defer m.mu.Unlock()
 
 	for id, inst := range m.instances {
+		inst.stopHistorySync()
 		if inst.Service != nil {
 			inst.Service.Disconnect()
 		}
@@ -585,6 +596,10 @@ func (m *Manager) initService(ctx context.Context, inst *Instance, deviceID stri
 	}
 	inst.Service = svc
 
+	// History sync chunks are downloaded by our own worker, one at a time
+	// with synchronous storage; see historySyncWorker.
+	svc.Client().ManualHistorySyncDownload = true
+
 	// Register the event handler that tracks chats and projects/publishes events.
 	pctx := &event.ProjectorContext{Client: svc.Client(), InstanceID: id}
 	chatStore := m.chatStore
@@ -596,7 +611,15 @@ func (m *Manager) initService(ctx context.Context, inst *Instance, deviceID stri
 	appStateRecoveryAttempted := make(map[appstate.WAPatchName]time.Time) // in-memory, 48h cooldown
 	initialSyncPublished := &sync.Once{}
 	historySyncEnabled := cfg.HistorySync != nil && *cfg.HistorySync
-	svc.AddEventHandler(func(evt interface{}) {
+	var histWorker *historySyncWorker
+	handler := func(evt interface{}) {
+		// Only queue here: downloading would block live messages.
+		if msg, ok := evt.(*waEvents.Message); ok {
+			if notif := historySyncNotification(msg); notif != nil {
+				histWorker.enqueue(notif)
+			}
+		}
+
 		// Track chats from incoming events before projecting.
 		// ourJID is resolved dynamically since it's nil until pairing completes.
 		if ourJID := svc.GetDeviceJID(); ourJID != "" {
@@ -784,7 +807,10 @@ func (m *Manager) initService(ctx context.Context, inst *Instance, deviceID stri
 		// A config update can replace the filters and the publisher while this
 		// handler keeps running, so deliver reads them per event.
 		inst.deliver(context.Background(), projected)
-	})
+	}
+	histWorker = startHistorySyncWorker(waClient.BackgroundEventCtx, waClient, func(e *waEvents.HistorySync) { handler(e) }, m.historySyncSlots, instLogger)
+	inst.historySync = histWorker
+	svc.AddEventHandler(handler)
 
 	// Auto-connect if the device has been paired.
 	if deviceID != "" {
@@ -809,6 +835,7 @@ func (m *Manager) rebuildInstanceService(id string) {
 	}
 
 	// Disconnect the old client before replacing.
+	inst.stopHistorySync()
 	if inst.Service != nil {
 		inst.Service.Disconnect()
 	}

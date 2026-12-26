@@ -52,6 +52,8 @@ httpProxy: ""                # HTTP proxy URL for outbound requests
 mediaMaxConcurrentDownloads: 2 # process-wide media download limit; 0 disables it
 mediaAllowPrivateUrls: false # let media URLs reach private/internal addresses
 
+historySyncConcurrency: 1    # process-wide history sync chunk limit; 0 disables it
+
 instanceMode: "single"       # "single" or "multi"
 
 instanceDefaults:
@@ -86,6 +88,12 @@ All variables are optional — defaults are used when not set.
 |----------|-------------|---------|
 | `WSAPI_PORT` | HTTP port | `8080` |
 | `WSAPI_INSTANCE_MODE` | Instance mode: `"single"` or `"multi"` | `single` |
+
+### History Sync
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `WSAPI_HISTORY_SYNC_CONCURRENCY` | Process-wide limit on history sync chunks being downloaded, stored and processed at once. Each instance always processes its own chunks one at a time, in order; this limits the total across instances. Raise it to sync several new pairings in parallel at the cost of memory. `0` disables the limit | `1` |
 
 ### Media
 

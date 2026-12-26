@@ -145,6 +145,22 @@ This triggers an on-demand history sync from WhatsApp, which produces `message_h
 - Messages are deduplicated by ID during flush
 - The `initial_sync_finished` event fires once per pairing (resets on each new `PairSuccess`)
 
+## Processing and Memory
+
+WhatsApp delivers history in chunks. Each instance downloads, stores and processes its chunks **one at a time, in arrival order**, and the rest wait in an in-memory queue that holds only the notifications, not the data. A process-wide limit caps how many chunks are in flight across all instances:
+
+```bash
+WSAPI_HISTORY_SYNC_CONCURRENCY=1   # default; 0 = unlimited
+```
+
+- Live messages are not held up by a sync in progress.
+- On-demand requests go through the same queue, so during a large initial sync their `message_history_sync` event arrives after the chunks already waiting.
+- With the default limit, instances that pair at the same time take turns, so `initial_sync_finished` can arrive later for some of them.
+- Chunks still queued when an instance is restarted, logged out or deleted, or when the server stops, are dropped. Wait for `initial_sync_finished` before restarting an instance that has just been paired.
+- Each chunk has 10 minutes to download and store. If the download runs out of time, the chunk is logged as `history sync chunk download failed` and skipped, so it cannot hold up the other instances. If the last chunk of the initial sync is skipped, `initial_sync_finished` is not published; the messages cached so far can still be flushed.
+
+Every processed chunk logs `history sync chunk processed` with its type, order, progress, compressed size, queue length, timings and heap size.
+
 ## Typical Consumer Flow
 
 ```

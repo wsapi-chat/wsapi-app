@@ -22,7 +22,8 @@ type Config struct {
 	HTTPProxy                   string          `yaml:"httpProxy"`
 	MediaMaxFileSize            string          `yaml:"mediaMaxFileSize"`
 	MediaMaxConcurrentDownloads int             `yaml:"mediaMaxConcurrentDownloads"`
-	MediaAllowPrivateURLs       bool            `yaml:"mediaAllowPrivateUrls"` // let media URLs reach loopback/private/link-local addresses (default: false)
+	MediaAllowPrivateURLs       bool            `yaml:"mediaAllowPrivateUrls"`  // let media URLs reach loopback/private/link-local addresses (default: false)
+	HistorySyncConcurrency      int             `yaml:"historySyncConcurrency"` // process-wide cap on history sync chunks in flight; 0 = unlimited (default: 1)
 	Redis                       *RedisConfig    `yaml:"redis,omitempty"`
 }
 
@@ -143,6 +144,7 @@ func defaults() *Config {
 		EventsPublishVia:            "webhook",
 		MediaMaxFileSize:            "100MB",
 		MediaMaxConcurrentDownloads: 2,
+		HistorySyncConcurrency:      1,
 		Server: ServerConfig{
 			Port:            8080,
 			ReadTimeout:     "30s",
@@ -231,6 +233,11 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			cfg.MediaMaxConcurrentDownloads = n
+		}
+	}
+	if v := os.Getenv("WSAPI_HISTORY_SYNC_CONCURRENCY"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			cfg.HistorySyncConcurrency = n
 		}
 	}
 	if v := os.Getenv("WSAPI_MEDIA_ALLOW_PRIVATE_URLS"); v != "" {
