@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-26
+
 ### Added
 
 - `historySyncConcurrency` (`WSAPI_HISTORY_SYNC_CONCURRENCY`, default `1`, `0` = unlimited) limits how many history sync chunks are processed at once across all instances
