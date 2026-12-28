@@ -47,3 +47,9 @@ Cloud Account APIs and SSE delivery are separate Cloud features. The OSS adminis
 - To sync several instances in parallel, raise `WSAPI_HISTORY_SYNC_CONCURRENCY` (`historySyncConcurrency`, default `1`), at the cost of memory. `0` removes the limit, so instances no longer wait for each other, as before 3.4.0; each instance still processes its own chunks one at a time.
 - **Do not restart an instance or the server during a history sync.** The chunks still queued are dropped and are not requested again. After pairing an instance with `historySync` enabled, wait for `initial_sync_finished` first.
 - Cached history now lasts 24 hours instead of 1 hour, so you have more time to call `POST /session/flush-history`. History that is never flushed takes up database space for longer.
+
+## OSS 3.5.0
+
+- **`message_history_sync` can now arrive with `"messages": []`.** If you consume this event, you can receive an empty array in answer to `POST /chats/{chatId}/messages`: it means you reached the end of the chat's history. Before, no event was sent in that case. Make sure your code accepts the empty array (for example, that it does not read the first message without checking) and stops requesting more pages of that chat. Events from `POST /session/flush-history` are never empty.
+- Not receiving an event still does not mean the end of the history: the phone may be offline, or may have older messages that it did not send. See [History Sync](History-Sync).
+- `POST /chats/{chatId}/messages` accepts an optional `lastMessageTimestamp`, the RFC 3339 timestamp of the oldest message you already have. We recommend sending it: without it, the phone does not answer when it does not know the message's ID. You do not have to change existing requests: without the field, the request works as before.

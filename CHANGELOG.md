@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-28
+
 ### Added
 
 - Optional `lastMessageTimestamp` (RFC 3339) on `POST /chats/{chatId}/messages`: the timestamp of the anchor message, i.e. the oldest one you already have. The phone uses it when it does not know the anchor's ID; without it, the phone does not answer in that case. Requests that omit it work as before
