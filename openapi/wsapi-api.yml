@@ -3021,6 +3021,20 @@ paths:
         asynchronously as a `message_history_sync` event via the configured publisher.
         It is processed after the history sync chunks already queued for this instance, and
         waits its turn if other instances are syncing (see `historySyncConcurrency`).
+
+        The anchor (`lastMessageId`, `lastMessageSenderId`, `lastMessageTimestamp`) is the
+        oldest message you already have: the phone returns up to `count` messages sent
+        **before** it, not after. Send `lastMessageTimestamp` with the anchor's timestamp:
+        the phone locates the anchor by its ID, and falls back to the timestamp when it does
+        not know that ID. Without a timestamp, an anchor the phone does not know gets no
+        answer at all.
+
+        To page further back, use the oldest message of each answer as the next anchor. An
+        answer can have fewer messages than `count` and still not be the last one; an answer
+        with an empty `messages` array means the chat has no older history that you can get:
+        either there is nothing older, or the phone reports older messages it has no access to.
+        No event is published if the phone sends messages but none of them can be converted to
+        message events, or if it sends none but reports that it still has older ones.
       operationId: requestChatMessages
       parameters:
         - $ref: "#/components/parameters/XInstanceId"
@@ -3034,6 +3048,7 @@ paths:
             example:
               lastMessageId: "3EB0A0B0C1D2E3F4"
               lastMessageSenderId: "1234567890"
+              lastMessageTimestamp: "2026-12-01T12:05:23Z"
               count: 50
       responses:
         "202":
@@ -4481,13 +4496,20 @@ components:
       properties:
         lastMessageId:
           type: string
-          description: ID of the last known message in the chat
+          description: ID of the anchor message (the oldest message you already have in the chat)
         lastMessageSenderId:
           type: string
-          description: Phone number or JID of the sender of the last known message
+          description: Phone number or JID (including `@lid`) of the sender of the anchor message
+        lastMessageTimestamp:
+          type: string
+          format: date-time
+          description: |
+            Timestamp of the anchor message (RFC 3339, e.g. the `time` field of its `message`
+            event). Optional but recommended: the phone uses it when it does not know the
+            anchor's ID.
         count:
           type: integer
-          description: Number of messages to request (default 50, max 500)
+          description: Maximum number of messages before the anchor to request (default 50, max 500)
           minimum: 1
           maximum: 500
           default: 50

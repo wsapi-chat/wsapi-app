@@ -10,6 +10,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	waTypes "go.mau.fi/whatsmeow/types"
 
@@ -73,6 +74,7 @@ type ChatService struct {
 	logger       *slog.Logger
 	chatStore    *ChatStore
 	queryTimeout time.Duration
+	sendPeer     func(context.Context, *waE2E.Message) (whatsmeow.SendResponse, error)
 }
 
 func (c *ChatService) getOurJID() string {
@@ -410,33 +412,50 @@ func (c *ChatService) GetBusinessProfile(ctx context.Context, chatID string) (Bu
 }
 
 // RequestMessages sends an on-demand history sync request for the given chat.
-// The response arrives asynchronously as a message_history_sync event.
-func (c *ChatService) RequestMessages(ctx context.Context, chatID, lastMessageID, lastMessageSenderID string, count int) error {
+// The phone answers with up to count messages sent before the anchor message;
+// the response arrives asynchronously as a message_history_sync event.
+// lastMessageTimestamp is optional: the phone uses it when it does not know the
+// anchor's ID.
+func (c *ChatService) RequestMessages(ctx context.Context, chatID, lastMessageID, lastMessageSenderID string, lastMessageTimestamp time.Time, count int) error {
 	chatJID, err := parseJID(chatID)
 	if err != nil {
 		return fmt.Errorf("invalid chat JID: %w", err)
 	}
 
 	senderJID := FormatRecipient(lastMessageSenderID)
-	isGroup := chatJID.Server == waTypes.GroupServer
-	isFromMe := senderJID.User == c.client.Store.ID.User
-
-	msgInfo := &waTypes.MessageInfo{
-		MessageSource: waTypes.MessageSource{
-			Chat:     chatJID,
-			Sender:   senderJID,
-			IsFromMe: isFromMe,
-			IsGroup:  isGroup,
-		},
-		ID: lastMessageID,
-	}
+	isFromMe := isOwnUser(senderJID, c.client.Store.ID, c.client.Store.LID)
+	msgInfo := historyAnchor(chatJID, senderJID, isFromMe, lastMessageID, lastMessageTimestamp)
 
 	msg := c.client.BuildHistorySyncRequest(msgInfo, count)
-	_, err = c.client.SendPeerMessage(ctx, msg)
+	_, err = c.sendPeer(ctx, msg)
 	if err != nil {
 		return fmt.Errorf("failed to request messages: %w", err)
 	}
 	return nil
+}
+
+// historyAnchor describes the oldest message the caller already has, which an
+// on-demand history sync request counts back from.
+func historyAnchor(chatJID, senderJID waTypes.JID, isFromMe bool, id string, ts time.Time) *waTypes.MessageInfo {
+	return &waTypes.MessageInfo{
+		MessageSource: waTypes.MessageSource{
+			Chat:     chatJID,
+			Sender:   senderJID,
+			IsFromMe: isFromMe,
+			IsGroup:  chatJID.Server == waTypes.GroupServer,
+		},
+		ID:        id,
+		Timestamp: ts,
+	}
+}
+
+// isOwnUser reports whether jid is the paired account, addressed either by
+// phone number or by LID (senders in groups and LID chats come as @lid).
+func isOwnUser(jid waTypes.JID, ownPN *waTypes.JID, ownLID waTypes.JID) bool {
+	if jid.Server == waTypes.HiddenUserServer {
+		return !ownLID.IsEmpty() && jid.User == ownLID.User
+	}
+	return ownPN != nil && jid.User == ownPN.User
 }
 
 // buildMarkChatAsRead builds an app state patch for marking a chat as read/unread.

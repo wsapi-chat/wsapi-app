@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+
+- Optional `lastMessageTimestamp` (RFC 3339) on `POST /chats/{chatId}/messages`: the timestamp of the anchor message, i.e. the oldest one you already have. The phone uses it when it does not know the anchor's ID; without it, the phone does not answer in that case. Requests that omit it work as before
+
+### Changed
+
+- **`message_history_sync` can now arrive with `"messages": []`.** It is the answer to `POST /chats/{chatId}/messages` when the chat has nothing older than the anchor that the phone can send, so you know to stop paginating. If the phone sends no messages but reports that it still has older ones, no event is sent and a warning is logged. Before, an empty answer never produced an event. If you already consume this event, check that your code accepts an empty array (for example, that it does not read the first message without checking) and does not request another page after it. `chatId` is the requested chat, and is omitted if the phone did not name it. Events from `POST /session/flush-history` are never empty
+
+### Fixed
+
+- `POST /chats/{chatId}/messages` now recognizes the anchor as your own message when `lastMessageSenderId` is your `@lid`. Before, it was sent to the phone as someone else's
+
 ## [3.4.0] - 2026-12-26
 
 ### Added

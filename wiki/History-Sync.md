@@ -132,10 +132,27 @@ curl -X POST http://localhost:8080/chats/1234567890@s.whatsapp.net/messages \
   -H "X-Instance-Id: my-instance" \
   -H "X-Api-Key: my-secret-key" \
   -H "Content-Type: application/json" \
-  -d '{"lastMessageId":"ABCDEF1234567890","lastMessageSenderId":"1234567890@s.whatsapp.net","count":50}'
+  -d '{"lastMessageId":"ABCDEF1234567890","lastMessageSenderId":"1234567890@s.whatsapp.net","lastMessageTimestamp":"2026-02-18T11:30:00Z","count":50}'
 ```
 
+The body names an anchor: the oldest message you already have in that chat (its ID, sender and timestamp). The phone returns up to `count` messages (default 50, max 500) sent **before** the anchor.
+
+`lastMessageTimestamp` is optional but recommended. It is an RFC 3339 timestamp, such as the `time` field of the message. The phone looks the anchor up by its ID and falls back to the timestamp when it does not know that ID; without a timestamp, it does not answer in that case.
+
 This triggers an on-demand history sync from WhatsApp, which produces `message_history_sync` events directly (without caching).
+
+To page further back, use the oldest message of each answer as the next anchor. An answer can have fewer messages than `count` and still not be the last one. When the chat has nothing older, the event arrives with an empty array, so stop requesting:
+
+```json
+"eventData": {
+  "chatId": "1234567890@s.whatsapp.net",
+  "messages": []
+}
+```
+
+The empty array is also sent when the phone reports older messages that it has no access to: requesting again would not bring them.
+
+No event does not mean the end of the history. The phone may be offline, or may have sent only messages that cannot be converted to message events. It may also have sent no messages while reporting that it still has older ones; WSAPI then logs `empty on-demand history answer not published: the phone has older messages`, and you can send the same request again later.
 
 ## Cache Details
 

@@ -821,7 +821,12 @@ webhooks:
       tags:
         - Messages
       summary: Message history sync event
-      description: Event sent for on-demand history sync requests, containing messages for the requested chat.
+      description: >-
+        Event sent for on-demand history sync requests, containing messages for the
+        requested chat, and for cached history when it is flushed. An on-demand
+        answer with an empty `messages` array means the chat has no history older
+        than the anchor that you can get: stop paginating. This includes older
+        messages that the phone reports but has no access to.
       requestBody:
         required: true
         content:
@@ -2006,16 +2011,22 @@ components:
           description: The type of event
         eventData:
           type: object
+          required:
+            - messages
           properties:
             chatId:
               type: string
               description: >-
                 The chat ID the synced messages belong to. Set when all messages
                 in the sync share the same chat (typical for on-demand syncs),
-                otherwise empty.
+                otherwise omitted. An empty on-demand answer carries the requested
+                chat, unless the phone did not name it.
             messages:
               type: array
-              description: Array of message event payloads
+              description: >-
+                Array of message event payloads. Always present. Empty on an
+                on-demand answer when no messages older than the anchor can be
+                obtained (end of history).
               items:
                 $ref: "#/components/schemas/MessageEventData"
     AdReferral:

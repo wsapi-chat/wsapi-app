@@ -343,8 +343,9 @@ type SessionLoginErrorEvent struct {
 
 // HistorySyncEvent for history sync messages.
 type HistorySyncEvent struct {
-	ChatID   string         `json:"chatId,omitempty"`
-	Messages []MessageEvent `json:"messages,omitempty"`
+	ChatID string `json:"chatId,omitempty"`
+	// Never nil when published: an empty array marks the end of on-demand history.
+	Messages []MessageEvent `json:"messages"`
 }
 
 // InitialSyncFinishedEvent signals that the initial history sync has completed.

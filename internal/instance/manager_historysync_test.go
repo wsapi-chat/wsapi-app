@@ -45,14 +45,12 @@ func (s *blockingSecrets) PutMessageSecrets(ctx context.Context, _ []store.Messa
 	return nil
 }
 
-// receiveHistoryChunk hands the instance a history sync notification the way
-// whatsmeow does: the protocol handler first, then the event handlers. The
-// chunk travels inline, so nothing is downloaded.
+// receiveHistoryChunk delivers a RECENT chunk with one message.
 func receiveHistoryChunk(t *testing.T, inst *Instance, order, progress uint32) {
 	t.Helper()
 	const chat = "15550000001@s.whatsapp.net"
 	id := fmt.Sprintf("H%d", order)
-	raw, err := proto.Marshal(&waHistorySync.HistorySync{
+	receiveHistorySync(t, inst, id, &waHistorySync.HistorySync{
 		SyncType:   waHistorySync.HistorySync_RECENT.Enum(),
 		ChunkOrder: proto.Uint32(order),
 		Progress:   proto.Uint32(progress),
@@ -66,6 +64,14 @@ func receiveHistoryChunk(t *testing.T, inst *Instance, order, progress uint32) {
 			}}},
 		}},
 	})
+}
+
+// receiveHistorySync hands the instance a history sync notification the way
+// whatsmeow does: the protocol handler first, then the event handlers. The
+// chunk travels inline, so nothing is downloaded.
+func receiveHistorySync(t *testing.T, inst *Instance, id string, chunk *waHistorySync.HistorySync) {
+	t.Helper()
+	raw, err := proto.Marshal(chunk)
 	if err != nil {
 		t.Fatalf("marshal chunk: %v", err)
 	}
@@ -105,15 +111,9 @@ func (p *recordingPublisher) received() []string {
 	return slices.Clone(p.events)
 }
 
-// However many chunks arrive while storage is slow, only one is held in memory.
-// Meanwhile live messages are delivered and configuration updates apply, also
-// to what the queued chunks publish later.
-func TestHistorySyncHoldsOneChunkInMemory(t *testing.T) {
-	ctx := context.Background()
-	on := true
-	m, fact, db := newUpdateTestManagerDB(t, config.InstanceConfig{HistorySync: &on})
-	inst, _ := m.GetInstanceDirect(updateTestID)
-
+// pairTestDevice makes the instance look paired, without connecting it.
+func pairTestDevice(t *testing.T, inst *Instance) *store.Device {
+	t.Helper()
 	device := inst.Service.Client().Store
 	jid := types.NewJID("15550000000", types.DefaultUserServer)
 	jid.Device = 1
@@ -124,9 +124,23 @@ func TestHistorySyncHoldsOneChunkInMemory(t *testing.T) {
 		AccountSignatureKey: make([]byte, 32),
 		DeviceSignature:     make([]byte, 64),
 	}
-	if err := device.Save(ctx); err != nil {
+	if err := device.Save(context.Background()); err != nil {
 		t.Fatalf("save device: %v", err)
 	}
+	return device
+}
+
+// However many chunks arrive while storage is slow, only one is held in memory.
+// Meanwhile live messages are delivered and configuration updates apply, also
+// to what the queued chunks publish later.
+func TestHistorySyncHoldsOneChunkInMemory(t *testing.T) {
+	ctx := context.Background()
+	on := true
+	m, fact, db := newUpdateTestManagerDB(t, config.InstanceConfig{HistorySync: &on})
+	inst, _ := m.GetInstanceDirect(updateTestID)
+
+	device := pairTestDevice(t, inst)
+	jid := *device.ID
 	secrets := &blockingSecrets{MsgSecretStore: device.MsgSecrets, release: make(chan struct{})}
 	device.MsgSecrets = secrets
 
@@ -174,5 +188,24 @@ func TestHistorySyncHoldsOneChunkInMemory(t *testing.T) {
 	want := []string{event.TypeMessage, event.TypeInitialSyncFinished, event.TypeMessageHistorySync}
 	if got := newPub.received(); !slices.Equal(got, want) {
 		t.Errorf("after the update: received %v, want %v", got, want)
+	}
+}
+
+// The empty answer to an on-demand request goes through the worker and is
+// published, so the caller learns that the chat has no older history.
+func TestHistorySyncPublishesEndOfHistory(t *testing.T) {
+	m, fact, _ := newUpdateTestManagerDB(t, config.InstanceConfig{})
+	inst, _ := m.GetInstanceDirect(updateTestID)
+	pairTestDevice(t, inst)
+
+	receiveHistorySync(t, inst, "END", &waHistorySync.HistorySync{
+		SyncType:      waHistorySync.HistorySync_ON_DEMAND.Enum(),
+		Conversations: []*waHistorySync.Conversation{{ID: proto.String("15550000001@s.whatsapp.net")}},
+	})
+
+	pub := fact.created[0]
+	waitFor(t, "message_history_sync", func() bool { return len(pub.received()) > 0 })
+	if got, want := pub.received(), []string{event.TypeMessageHistorySync}; !slices.Equal(got, want) {
+		t.Errorf("received %v, want %v", got, want)
 	}
 }
