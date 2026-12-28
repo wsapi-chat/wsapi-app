@@ -3031,8 +3031,10 @@ paths:
 
         To page further back, use the oldest message of each answer as the next anchor. An
         answer can have fewer messages than `count` and still not be the last one; an answer
-        with an empty `messages` array means the chat has no older history. If the phone sends
-        messages but none of them can be converted to message events, no event is published.
+        with an empty `messages` array means the chat has no older history that you can get:
+        either there is nothing older, or the phone reports older messages it has no access to.
+        No event is published if the phone sends messages but none of them can be converted to
+        message events, or if it sends none but reports that it still has older ones.
       operationId: requestChatMessages
       parameters:
         - $ref: "#/components/parameters/XInstanceId"

@@ -1,7 +1,10 @@
 package event
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
@@ -84,5 +87,40 @@ func TestProjectHistorySync_IgnoresOtherSyncTypes(t *testing.T) {
 		if _, _, publish := ProjectHistorySync(evt, ownContext()); publish {
 			t.Errorf("%s with no messages must not be published", st)
 		}
+	}
+}
+
+// An empty answer is the end of history unless the phone says it can still send
+// older messages.
+func TestProjectHistorySync_OnDemandEmptyByTransferType(t *testing.T) {
+	const chat = "15550000002@s.whatsapp.net"
+	tests := []struct {
+		transferType waHistorySync.Conversation_EndOfHistoryTransferType
+		publish      bool
+	}{
+		{waHistorySync.Conversation_COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY, false},
+		{waHistorySync.Conversation_COMPLETE_AND_NO_MORE_MESSAGE_REMAIN_ON_PRIMARY, true},
+		{waHistorySync.Conversation_COMPLETE_ON_DEMAND_SYNC_BUT_MORE_MSG_REMAIN_ON_PRIMARY, false},
+		{waHistorySync.Conversation_COMPLETE_ON_DEMAND_SYNC_WITH_MORE_MSG_ON_PRIMARY_BUT_NO_ACCESS, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.transferType.String(), func(t *testing.T) {
+			var logs bytes.Buffer
+			pctx := ownContext()
+			pctx.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+			_, _, publish := ProjectHistorySync(historySync(waHistorySync.HistorySync_ON_DEMAND, &waHistorySync.Conversation{
+				ID:                       proto.String(chat),
+				EndOfHistoryTransferType: tt.transferType.Enum(),
+			}), pctx)
+			if publish != tt.publish {
+				t.Errorf("publish = %v, want %v", publish, tt.publish)
+			}
+			if logged := strings.Contains(logs.String(), tt.transferType.String()); logged == tt.publish {
+				t.Errorf("logged = %v, want %v: %s", logged, !tt.publish, logs.String())
+			}
+			if strings.Contains(logs.String(), "15550000002") {
+				t.Errorf("the log has the chat's phone number: %s", logs.String())
+			}
+		})
 	}
 }

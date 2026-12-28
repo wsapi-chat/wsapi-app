@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
@@ -203,15 +204,24 @@ func (h *ChatHandler) RequestMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst := h.Instance(r)
-	count := req.Count
-	if count == 0 {
-		count = 50
-	}
-	if err := inst.Service.Chats.RequestMessages(r.Context(), chi.URLParam(r, "chatId"), req.LastMessageID, req.LastMessageSenderID, req.LastMessageTimestamp, count); err != nil {
+	if err := requestMessages(r.Context(), inst.Service.Chats, chi.URLParam(r, "chatId"), req); err != nil {
 		h.ServiceError(w, err)
 		return
 	}
 	h.JSON(w, http.StatusAccepted, map[string]string{"status": "ok"})
+}
+
+// historyRequester is the part of the chat service that requestMessages needs.
+type historyRequester interface {
+	RequestMessages(ctx context.Context, chatID, lastMessageID, lastMessageSenderID string, lastMessageTimestamp time.Time, count int) error
+}
+
+func requestMessages(ctx context.Context, chats historyRequester, chatID string, req RequestMessagesRequest) error {
+	count := req.Count
+	if count == 0 {
+		count = 50
+	}
+	return chats.RequestMessages(ctx, chatID, req.LastMessageID, req.LastMessageSenderID, req.LastMessageTimestamp, count)
 }
 
 func (h *ChatHandler) Clear(w http.ResponseWriter, r *http.Request) {

@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 
-- **`message_history_sync` can now arrive with `"messages": []`.** It is the answer to `POST /chats/{chatId}/messages` when the chat has nothing older than the anchor, so you know to stop paginating. Before, no event was sent. If you already consume this event, check that your code accepts an empty array (for example, that it does not read the first message without checking) and does not request another page after it. `chatId` is the requested chat, and is omitted if the phone did not name it. Events from `POST /session/flush-history` are never empty
+- **`message_history_sync` can now arrive with `"messages": []`.** It is the answer to `POST /chats/{chatId}/messages` when the chat has nothing older than the anchor that the phone can send, so you know to stop paginating. If the phone sends no messages but reports that it still has older ones, no event is sent and a warning is logged. Before, an empty answer never produced an event. If you already consume this event, check that your code accepts an empty array (for example, that it does not read the first message without checking) and does not request another page after it. `chatId` is the requested chat, and is omitted if the phone did not name it. Events from `POST /session/flush-history` are never empty
 
 ### Fixed
 

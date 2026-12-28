@@ -150,7 +150,9 @@ To page further back, use the oldest message of each answer as the next anchor. 
 }
 ```
 
-No event does not mean the end of the history: the phone may be offline, or may have sent only messages that cannot be converted to message events.
+The empty array is also sent when the phone reports older messages that it has no access to: requesting again would not bring them.
+
+No event does not mean the end of the history. The phone may be offline, or may have sent only messages that cannot be converted to message events. It may also have sent no messages while reporting that it still has older ones; WSAPI then logs `empty on-demand history answer not published: the phone has older messages`, and you can send the same request again later.
 
 ## Cache Details
 

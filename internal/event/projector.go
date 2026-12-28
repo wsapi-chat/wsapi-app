@@ -1,6 +1,8 @@
 package event
 
 import (
+	"log/slog"
+
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/store"
 	waTypes "go.mau.fi/whatsmeow/types"
@@ -11,6 +13,7 @@ import (
 type ProjectorContext struct {
 	Client     *whatsmeow.Client
 	InstanceID string
+	Logger     *slog.Logger // optional
 }
 
 // LIDs returns the LID store from the client, or nil if unavailable.

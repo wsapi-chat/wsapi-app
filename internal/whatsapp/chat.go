@@ -10,6 +10,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	waTypes "go.mau.fi/whatsmeow/types"
 
@@ -73,6 +74,7 @@ type ChatService struct {
 	logger       *slog.Logger
 	chatStore    *ChatStore
 	queryTimeout time.Duration
+	sendPeer     func(context.Context, *waE2E.Message) (whatsmeow.SendResponse, error)
 }
 
 func (c *ChatService) getOurJID() string {
@@ -425,7 +427,7 @@ func (c *ChatService) RequestMessages(ctx context.Context, chatID, lastMessageID
 	msgInfo := historyAnchor(chatJID, senderJID, isFromMe, lastMessageID, lastMessageTimestamp)
 
 	msg := c.client.BuildHistorySyncRequest(msgInfo, count)
-	_, err = c.client.SendPeerMessage(ctx, msg)
+	_, err = c.sendPeer(ctx, msg)
 	if err != nil {
 		return fmt.Errorf("failed to request messages: %w", err)
 	}

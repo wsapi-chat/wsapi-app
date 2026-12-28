@@ -80,7 +80,7 @@ func NewService(ctx context.Context, container *sqlstore.Container, deviceID str
 	svc.Groups = &GroupService{client: waClient, logger: logger}
 	svc.Communities = &CommunityService{client: waClient, logger: logger}
 	svc.Contacts = &ContactService{client: waClient, logger: logger, contactStore: contactStore}
-	svc.Chats = &ChatService{client: waClient, logger: logger, chatStore: chatStore, queryTimeout: sendTimeout}
+	svc.Chats = &ChatService{client: waClient, logger: logger, chatStore: chatStore, queryTimeout: sendTimeout, sendPeer: waClient.SendPeerMessage}
 	svc.Account = &UserMeService{client: waClient, logger: logger}
 	svc.Users = &UserService{client: waClient, logger: logger}
 	svc.Media = &MediaService{dl: waClient, logger: logger, maxFileSize: maxMediaFileSize, slots: mediaDownloadSlots}

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -67,5 +68,33 @@ func TestRequestMessagesTimestampOmittedWhenZero(t *testing.T) {
 	}
 	if strings.Contains(string(b), "lastMessageTimestamp") {
 		t.Errorf("zero timestamp serialized: %s", b)
+	}
+}
+
+type recordedHistoryRequest struct {
+	chatID, id, sender string
+	ts                 time.Time
+	count              int
+}
+
+func (r *recordedHistoryRequest) RequestMessages(_ context.Context, chatID, id, sender string, ts time.Time, count int) error {
+	*r = recordedHistoryRequest{chatID, id, sender, ts, count}
+	return nil
+}
+
+func TestRequestMessagesPassesAnchorToService(t *testing.T) {
+	const chat = "15550000002@s.whatsapp.net"
+	ts := time.Date(2026, 12, 1, 12, 5, 0, 0, time.UTC)
+	req := RequestMessagesRequest{LastMessageID: "3EB0", LastMessageSenderID: "15550000001", LastMessageTimestamp: ts}
+
+	for count, want := range map[int]int{0: 50, 20: 20} {
+		req.Count = count
+		var got recordedHistoryRequest
+		if err := requestMessages(context.Background(), &got, chat, req); err != nil {
+			t.Fatal(err)
+		}
+		if got != (recordedHistoryRequest{chat, "3EB0", "15550000001", ts, want}) {
+			t.Errorf("count %d: service got %+v", count, got)
+		}
 	}
 }

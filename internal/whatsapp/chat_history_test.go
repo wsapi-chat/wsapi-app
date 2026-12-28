@@ -1,10 +1,13 @@
 package whatsapp
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store"
 	waTypes "go.mau.fi/whatsmeow/types"
 )
 
@@ -72,6 +75,42 @@ func TestIsOwnUser(t *testing.T) {
 	for _, tt := range tests {
 		if got := isOwnUser(tt.jid, tt.ownPN, tt.ownLID); got != tt.want {
 			t.Errorf("%s: isOwnUser(%s) = %v, want %v", tt.name, tt.jid, got, tt.want)
+		}
+	}
+}
+
+// The request sent to the phone carries the caller's timestamp, and the anchor
+// is recognized as own by the paired account's number and LID.
+func TestRequestMessagesSendsAnchor(t *testing.T) {
+	pn := waTypes.NewJID("15550000001", waTypes.DefaultUserServer)
+	client := whatsmeow.NewClient(&store.Device{
+		ID:  &pn,
+		LID: waTypes.NewJID("123456789012345", waTypes.HiddenUserServer),
+	}, nil)
+	var sent *waE2E.Message
+	chats := &ChatService{client: client, sendPeer: func(_ context.Context, msg *waE2E.Message) (whatsmeow.SendResponse, error) {
+		sent = msg
+		return whatsmeow.SendResponse{}, nil
+	}}
+	ts := time.Date(2026, 12, 1, 9, 5, 0, 0, time.UTC)
+
+	for sender, fromMe := range map[string]bool{
+		"15550000001":         true,
+		"123456789012345@lid": true,
+		"999999999999999@lid": false,
+	} {
+		if err := chats.RequestMessages(context.Background(), "120363000000000000@g.us", "3EB0ABC", sender, ts, 20); err != nil {
+			t.Fatal(err)
+		}
+		req := sent.GetProtocolMessage().GetPeerDataOperationRequestMessage().GetHistorySyncOnDemandRequest()
+		if got := req.GetOldestMsgTimestampMS(); got != ts.Unix() {
+			t.Errorf("%s: OldestMsgTimestampMS = %d, want %d", sender, got, ts.Unix())
+		}
+		if got := req.GetOldestMsgFromMe(); got != fromMe {
+			t.Errorf("%s: OldestMsgFromMe = %v, want %v", sender, got, fromMe)
+		}
+		if req.GetOldestMsgID() != "3EB0ABC" || req.GetChatJID() != "120363000000000000@g.us" || req.GetOnDemandMsgCount() != 20 {
+			t.Errorf("%s: unexpected request: %+v", sender, req)
 		}
 	}
 }

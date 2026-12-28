@@ -601,7 +601,7 @@ func (m *Manager) initService(ctx context.Context, inst *Instance, deviceID stri
 	svc.Client().ManualHistorySyncDownload = true
 
 	// Register the event handler that tracks chats and projects/publishes events.
-	pctx := &event.ProjectorContext{Client: svc.Client(), InstanceID: id}
+	pctx := &event.ProjectorContext{Client: svc.Client(), InstanceID: id, Logger: instLogger}
 	chatStore := m.chatStore
 	contactStore := m.contactStore
 	historySyncStore := m.historySyncStore
