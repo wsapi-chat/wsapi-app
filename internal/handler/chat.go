@@ -3,6 +3,7 @@ package handler
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -84,7 +85,9 @@ type ChatMarkAsReadRequest struct {
 type RequestMessagesRequest struct {
 	LastMessageID       string `json:"lastMessageId" validate:"required"`
 	LastMessageSenderID string `json:"lastMessageSenderId" validate:"required"`
-	Count               int    `json:"count,omitempty" validate:"omitempty,min=1,max=500"`
+	// RFC 3339 timestamp of the anchor message; optional.
+	LastMessageTimestamp time.Time `json:"lastMessageTimestamp,omitzero"`
+	Count                int       `json:"count,omitempty" validate:"omitempty,min=1,max=500"`
 }
 
 func (h *ChatHandler) GetPicture(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +207,7 @@ func (h *ChatHandler) RequestMessages(w http.ResponseWriter, r *http.Request) {
 	if count == 0 {
 		count = 50
 	}
-	if err := inst.Service.Chats.RequestMessages(r.Context(), chi.URLParam(r, "chatId"), req.LastMessageID, req.LastMessageSenderID, count); err != nil {
+	if err := inst.Service.Chats.RequestMessages(r.Context(), chi.URLParam(r, "chatId"), req.LastMessageID, req.LastMessageSenderID, req.LastMessageTimestamp, count); err != nil {
 		h.ServiceError(w, err)
 		return
 	}

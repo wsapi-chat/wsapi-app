@@ -8,6 +8,9 @@ import (
 
 // ProjectHistorySync converts a whatsmeow HistorySync event into a publishable event.
 // Only ON_DEMAND syncs produce a message_history_sync event with parsed messages.
+// When the phone answers with no messages at all, the chat has nothing older than
+// the anchor: the event is still published, with an empty messages array, so the
+// caller knows to stop paginating.
 // All other sync types are discarded. The initial_sync_finished event is handled
 // separately by the instance manager after history sync caching completes.
 func ProjectHistorySync(evt *waEvents.HistorySync, pctx *ProjectorContext) (string, any, bool) {
@@ -21,20 +24,24 @@ func ProjectHistorySync(evt *waEvents.HistorySync, pctx *ProjectorContext) (stri
 	}
 
 	var messages []MessageEvent
+	rawCount := 0
+	var requestedChat waTypes.JID
 
 	for _, conv := range evt.Data.Conversations {
 		if conv == nil {
 			continue
 		}
 
+		convMessages := conv.GetMessages()
+		rawCount += len(convMessages)
+
 		chatJID, err := waTypes.ParseJID(conv.GetID())
 		if err != nil {
 			continue
 		}
 
-		convMessages := conv.GetMessages()
-		if len(convMessages) == 0 {
-			continue
+		if requestedChat.IsEmpty() {
+			requestedChat = chatJID
 		}
 
 		for _, msg := range convMessages {
@@ -62,6 +69,17 @@ func ProjectHistorySync(evt *waEvents.HistorySync, pctx *ProjectorContext) (stri
 		}
 	}
 
+	if rawCount == 0 {
+		// End of history: the phone has nothing older than the anchor.
+		data := HistorySyncEvent{Messages: []MessageEvent{}}
+		if !requestedChat.IsEmpty() {
+			data.ChatID = projectChatID(requestedChat, pctx)
+		}
+		return TypeMessageHistorySync, data, true
+	}
+
+	// The phone sent messages but none could be projected (e.g. all protocol or
+	// unknown types). An empty event here would wrongly signal end of history.
 	if len(messages) == 0 {
 		return TypeMessageHistorySync, nil, false
 	}
