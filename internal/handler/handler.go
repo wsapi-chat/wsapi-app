@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 
 	"github.com/wsapi-chat/wsapi-app/internal/httputil"
 	"github.com/wsapi-chat/wsapi-app/internal/instance"
@@ -58,6 +57,11 @@ func (h *Handler) Decode(w http.ResponseWriter, r *http.Request, target any) boo
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
 			h.Error(w, middleware.BodyTooLargeDetail(maxErr.Limit), http.StatusRequestEntityTooLarge)
+			return false
+		}
+		var storage *whatsapp.StorageError
+		if errors.As(err, &storage) {
+			h.ServiceError(w, err)
 			return false
 		}
 		h.Error(w, fmt.Sprintf("invalid request body: %s", err), http.StatusBadRequest)
@@ -112,11 +116,10 @@ func readBody(r *http.Request) ([]byte, error) {
 		return buf.Bytes(), err
 	}
 
-	f, err := os.CreateTemp("", "wsapi-body-*")
+	f, err := whatsapp.NewTempFile("wsapi-body-*")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create temp file: %w", err)
+		return nil, err
 	}
-	_ = os.Remove(f.Name()) // the fd keeps it alive until Close
 	defer func() { _ = f.Close() }()
 	if _, err := f.Write(buf.Bytes()); err != nil {
 		return nil, fmt.Errorf("failed to write temp file: %w", err)
@@ -170,7 +173,14 @@ func (h *Handler) ServiceError(w http.ResponseWriter, err error) {
 	if status == statusClientClosedRequest {
 		level = slog.LevelDebug
 	}
-	h.log().Log(context.Background(), level, "request failed", "status", status, "error", err)
+	attrs := []any{"status", status, "error", err}
+	var storage *whatsapp.StorageError
+	if errors.As(err, &storage) {
+		// The operator has to act on it, and the message leaves the cause out.
+		level = slog.LevelError
+		attrs = append(attrs, "cause", storage.Err)
+	}
+	h.log().Log(context.Background(), level, "request failed", attrs...)
 	if status == http.StatusServiceUnavailable {
 		w.Header().Set("Retry-After", "5")
 	}
@@ -188,7 +198,10 @@ func (h *Handler) ServiceError(w http.ResponseWriter, err error) {
 // serviceStatus classifies a service-layer error. Split out from ServiceError so
 // the mapping can be tested without an http.ResponseWriter.
 func (h *Handler) serviceStatus(err error) int {
+	var storage *whatsapp.StorageError
 	switch {
+	case errors.As(err, &storage):
+		return http.StatusInternalServerError
 	case errors.Is(err, httputil.ErrPrivateAddress), errors.Is(err, httputil.ErrUnsupportedScheme):
 		// Rejected media URL: the caller's input, never retryable.
 		return http.StatusBadRequest

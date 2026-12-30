@@ -64,13 +64,15 @@ func BodyTooLargeDetail(limit int64) string {
 //     maximum media file plus room for the JSON around it.
 //   - Concurrency: takes a slot from Slots, the process-wide semaphore also used
 //     by /media/download, before the body is read, and holds it until the handler
-//     returns. A request waits for its turn and gives up (499) if the client
-//     goes away first, or gets 503 with Retry-After after MaxWait. nil Slots
-//     = no cap; MaxWait 0 = wait as long as the client does.
+//     returns. A request waits for its turn and gets 503 with Retry-After after
+//     MaxWait. A client that goes away does not usually end the wait: net/http
+//     only notices once the body has been read, which happens after the wait.
+//     nil Slots = no cap; MaxWait 0 = no limit on the wait.
 //
 // Waiting eats into the server's read and write deadlines, which run from the
-// start of the request; once a slot is taken they are pushed out by
-// ReadTimeout and WriteTimeout again so a queued request isn't cut short.
+// start of the request, so they are set again to ReadTimeout and WriteTimeout
+// once the wait is over. WriteTimeout can be longer than the server's, to give a
+// slow upload to WhatsApp time to finish and be answered.
 type MediaGate struct {
 	Slots        chan struct{}
 	MaxBody      int64
@@ -120,8 +122,8 @@ func (g *MediaGate) Handler(next http.Handler) http.Handler {
 				jsonError(w, "media slots are busy, retry later", http.StatusServiceUnavailable)
 				return
 			}
-			g.extendDeadlines(w)
 		}
+		g.extendDeadlines(w)
 		next.ServeHTTP(w, r)
 	})
 }

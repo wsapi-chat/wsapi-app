@@ -8,17 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 
-- **BREAKING: request bodies are capped, and larger ones get `413`.** Routes without media accept up to 1 MB (`maxRequestBodySize`, `WSAPI_MAX_REQUEST_BODY_SIZE`). Media routes accept the base64 size of a `WSAPI_MEDIA_MAX_FILE_SIZE` file plus 1 MB, about 134.3 MB by default. Before, there was no limit. To go back, set `WSAPI_MAX_REQUEST_BODY_SIZE=0` and `WSAPI_MEDIA_MAX_FILE_SIZE=0`
+- **BREAKING: request bodies are capped, and larger ones get `413`.** Routes without media accept up to 1 MB (`maxRequestBodySize`, `WSAPI_MAX_REQUEST_BODY_SIZE`). Media routes accept the base64 size of a `WSAPI_MEDIA_MAX_FILE_SIZE` file plus some room, about 142.7 MB by default. Before, there was no limit. To go back, set `WSAPI_MAX_REQUEST_BODY_SIZE=0` and `WSAPI_MEDIA_MAX_FILE_SIZE=0`
 - **BREAKING: `WSAPI_MEDIA_MAX_FILE_SIZE` (default 100 MB) now also applies to media sends**, which get `413` over it. Before, it only applied to `/media/download`. Set it to `0` for no limit; this also removes the limit on downloads
 - **BREAKING: media sends share the slots of `WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS` (default 2) with `/media/download`.** Status posts, pictures, `PUT /users/me/profile` and `POST /newsletters` use them too. A request that gets no slot in 15 seconds, downloads included, is answered with `503` and `Retry-After: 5`. Before, sends had no limit and downloads waited without one. Raise the number of slots if you send media in bursts, or set it to `0` for no limit on either
 - **BREAKING: a media `url` over 50 MB gets `413` instead of `400`.** The limit is the same, or `WSAPI_MEDIA_MAX_FILE_SIZE` if lower. This cannot be undone with a setting
 - **BREAKING: a request body with content after the JSON object gets `400`.** Before, the extra content was ignored. This cannot be undone with a setting
-- Group and community pictures over 50 megapixels get `413` before being decoded, so a tiny file that declares huge dimensions no longer exhausts memory. This cannot be undone with a setting
+- Group and community pictures over 50 megapixels (8192 x 6144 pixels) get `413` before being decoded, so a tiny file that declares huge dimensions no longer exhausts memory. This cannot be undone with a setting
+- Media uploads to WhatsApp that make no progress for one minute get `504`, and the message is not sent. Before, they waited without a limit. Uploads that keep moving are not cut, however slow, and media routes keep the connection open up to 15 minutes longer than `writeTimeout` to answer them
+- Media requests that fail because the temporary directory is not writable or the disk is full get `500`, with the cause in the log. Before, downloads answered `400` with the path of the file
+- The error for invalid base64 in `data` is now `invalid request body: illegal base64 data at input byte N`. Before, it had no `invalid request body: ` prefix. It is still a `400`
 - Media sends now need a writable temporary directory with free space for the file, as `/media/download` already did. Check this if your container has a read-only root filesystem
 
 ### Fixed
 
-- **High memory use when sending and downloading media.** Sending a 100 MB file as base64 took about 580 MB and now takes about 236 MB; downloading one took about 240 MB and now takes under 2 MB. The [wiki](https://github.com/wsapi-chat/wsapi-app/wiki/Configuration#memory-and-disk-per-media-request) has the figures by file size and settings for small servers
+- **High memory use when sending and downloading media.** Sending a 100 MB file as base64 took about 580 MB and now takes about 236 MB; downloading one took about 240 MB and now takes about 4 MB. The [wiki](https://github.com/wsapi-chat/wsapi-app/wiki/Configuration#memory-and-disk-per-media-request) has the figures by file size and settings for small servers
 - A request that declares a huge `Content-Length` no longer makes the server reserve that much memory
 
 ## [3.5.0] - 2026-12-28

@@ -152,6 +152,6 @@ services:
       WSAPI_MEDIA_MAX_FILE_SIZE: 50MB # default 100MB
 ```
 
-Media sends take the most memory: about 2.4 times the file size for each one in progress (two at once by default). See [Memory and disk per media request](Configuration#memory-and-disk-per-media-request) to size the container.
+Media sends take the most memory: about 2.4 times the file size for each one in progress (two at once by default), or 4 times if your client escapes slashes in JSON, as PHP does. See [Memory and disk per media request](Configuration#memory-and-disk-per-media-request) to size the container.
 
 If you run the container with a read-only root filesystem, mount a writable volume on `/tmp`: media sends and downloads need it for temporary files.

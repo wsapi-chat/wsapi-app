@@ -691,8 +691,12 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/video:
     post:
@@ -734,8 +738,12 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/audio:
     post:
@@ -776,8 +784,12 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/voice:
     post:
@@ -815,8 +827,12 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/document:
     post:
@@ -857,8 +873,12 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/sticker:
     post:
@@ -898,8 +918,12 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/contact:
     post:
@@ -2805,6 +2829,8 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
 
@@ -3519,8 +3545,12 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /status/video:
     post:
@@ -3559,8 +3589,12 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /status/{messageId}/delete:
     post:
@@ -3745,12 +3779,12 @@ components:
       description: |
         Media over the size limits. Returned when:
         - the request body is over the media cap: the base64 size of a
-          `WSAPI_MEDIA_MAX_FILE_SIZE` file plus 1 MB for the rest of the JSON
-          (about 134.3 MB with the default 100 MB);
+          `WSAPI_MEDIA_MAX_FILE_SIZE` file, plus 1/16 for escaped slashes and
+          1 MB for the rest of the JSON (about 142.7 MB with the default 100 MB);
         - the decoded `data`, or the file at `url`, is over
           `WSAPI_MEDIA_MAX_FILE_SIZE` (default 100 MB). Files fetched from a
           `url` are also capped at 50 MB;
-        - a group or community picture is over 50 megapixels;
+        - a group or community picture is over 50 megapixels (8192 x 6144 pixels);
         - on `GET /media/download`, the file is over `WSAPI_MEDIA_MAX_FILE_SIZE`.
       content:
         application/json:
@@ -3761,12 +3795,39 @@ components:
               summary: Request body over the media cap
               value:
                 status: 413
-                detail: "request body too large: the limit for this endpoint is 140858712 bytes"
+                detail: "request body too large: the limit for this endpoint is 149596845 bytes"
             file:
               summary: Decoded file over WSAPI_MEDIA_MAX_FILE_SIZE
               value:
                 status: 413
                 detail: "file too large: media is 115343360 bytes, the limit is 104857600 bytes"
+
+    StorageFailure:
+      description: |
+        The server could not use its temporary storage: the directory is not
+        writable or the disk is full. The cause is in the server's log.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            status: 500
+            detail: "failed to upload media: the server could not use its temporary storage"
+
+    MediaSendTimeout:
+      description: |
+        WhatsApp did not answer in time. Returned when:
+        - the upload of the file made no progress for one minute. The message
+          was not sent, so it can be retried;
+        - WhatsApp did not acknowledge the message in time. It may have been
+          delivered.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            status: 504
+            detail: "failed to upload media: timeout: WhatsApp's media server stopped responding for 1m0s during the upload; the message was not sent"
 
     MediaServiceUnavailable:
       description: |
@@ -4453,7 +4514,7 @@ components:
       properties:
         data:
           type: string
-          description: Base64-encoded JPEG image. Up to 50 megapixels, otherwise `413`; larger than 640 px on a side is resized
+          description: Base64-encoded JPEG image. Up to 50 megapixels (8192 x 6144 pixels), otherwise `413`; larger than 640 px on a side is resized
 
     SetBoolRequest:
       type: object

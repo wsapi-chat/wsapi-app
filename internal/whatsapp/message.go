@@ -621,7 +621,7 @@ func parseEphemeralExpiration(expiration string) uint32 {
 func (m *MessageService) uploadMedia(ctx context.Context, data []byte, mediaType whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
 	uploaded, err := uploadMedia(ctx, m.client, data, mediaType)
 	if err != nil {
-		return whatsmeow.UploadResponse{}, fmt.Errorf("failed to upload media: %v", err)
+		return whatsmeow.UploadResponse{}, fmt.Errorf("failed to upload media: %w", err)
 	}
 	return uploaded, nil
 }

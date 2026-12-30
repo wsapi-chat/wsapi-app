@@ -16,13 +16,17 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// readAll is a handler that reads the body and answers 413 on MaxBytesError,
-// the way handler.Decode does.
+// readAll is a handler that reads the body and answers 413 on MaxBytesError and
+// 400 on any other error, the way handler.Decode does.
 func readAll(w http.ResponseWriter, r *http.Request) {
 	_, err := io.ReadAll(r.Body)
 	var maxErr *http.MaxBytesError
 	if errors.As(err, &maxErr) {
 		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	w.WriteHeader(http.StatusOK)
@@ -235,5 +239,41 @@ func TestBodyLimitFrom(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: limit %d, want %d", path, got, want)
 		}
+	}
+}
+
+// The outcome of a slow request reaches the caller after the server's own read
+// and write timeouts, with or without a cap on concurrency.
+func TestMediaGateAnswersAfterServerWriteTimeout(t *testing.T) {
+	for name, slots := range map[string]chan struct{}{"slots": make(chan struct{}, 1), "unlimited": nil} {
+		t.Run(name, func(t *testing.T) {
+			gate := &MediaGate{Slots: slots, MaxBody: 1 << 20, ReadTimeout: 200 * time.Millisecond, WriteTimeout: 5 * time.Second}
+			r := chi.NewRouter()
+			r.Use(Logging(slog.New(slog.DiscardHandler)))
+			r.Use(BodyLimit(100))
+			r.With(gate.Handler).Post("/image", func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				select {
+				case <-time.After(500 * time.Millisecond):
+					w.WriteHeader(http.StatusCreated)
+				case <-r.Context().Done():
+					t.Error("request canceled by a server timeout")
+				}
+			})
+			srv := httptest.NewUnstartedServer(r)
+			srv.Config.ReadTimeout = 200 * time.Millisecond
+			srv.Config.WriteTimeout = 200 * time.Millisecond
+			srv.Start()
+			defer srv.Close()
+
+			resp, err := http.Post(srv.URL+"/image", "application/json", strings.NewReader("{}"))
+			if err != nil {
+				t.Fatalf("no response: %v", err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusCreated {
+				t.Fatalf("status %d, want 201", resp.StatusCode)
+			}
+		})
 	}
 }

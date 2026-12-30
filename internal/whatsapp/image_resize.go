@@ -12,10 +12,11 @@ import (
 
 // maxImagePixels caps the dimensions of an image we decode (group and
 // community pictures). Decoding allocates width*height pixels whatever the
-// file size, so a tiny PNG declaring 50000x50000 would need ~10 GB. 50 MP
-// covers full-resolution photos from current phones (48–50 MP sensors) and
-// decodes to at most ~75 MB for a JPEG or ~200 MB for an 8-bit RGBA PNG.
-const maxImagePixels = 50_000_000
+// file size, so a tiny PNG declaring 50000x50000 would need ~10 GB. The limit
+// is the largest full-resolution photo of a "50 MP" phone camera (50.3 million
+// pixels). It decodes to ~75 MB for a typical JPEG or ~200 MB for an 8-bit RGBA
+// PNG.
+const maxImagePixels = 8192 * 6144
 
 // ResizeImageIfNeeded resizes an image if it is larger than 640 pixels in any
 // direction while maintaining the aspect ratio. Returns the resized image as

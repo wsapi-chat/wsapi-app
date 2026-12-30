@@ -112,8 +112,17 @@ func main() {
 
 	// Create HTTP server
 	srv := server.New(cfg, logger)
-	r := srv.Router()
+	setupRoutes(srv.Router(), cfg, mgr, logger)
 
+	// Run server (blocks until shutdown)
+	if err := srv.Run(context.Background()); err != nil {
+		logger.Error("server error", "error", err)
+		os.Exit(1)
+	}
+}
+
+// setupRoutes registers the middleware and every API route on r.
+func setupRoutes(r chi.Router, cfg *config.Config, mgr *instance.Manager, logger *slog.Logger) {
 	// Custom error handlers for unmatched routes
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -164,17 +173,7 @@ func main() {
 		instanceAuth = middleware.InstanceAuth(mgr)
 	}
 
-	// Routes that hold a whole media file in memory: base64 body cap derived
-	// from MediaMaxFileSize, and a slot from the process-wide media semaphore
-	// (shared with /media/download).
-	mediaGate := (&middleware.MediaGate{
-		Slots:        mgr.MediaSlots(),
-		MaxBody:      cfg.MediaMaxRequestBodyBytes(),
-		ReadTimeout:  cfg.Server.ReadTimeoutDuration(),
-		WriteTimeout: cfg.Server.WriteTimeoutDuration(),
-		MaxWait:      whatsapp.MediaSlotWait,
-		Logger:       logger,
-	}).Handler
+	mediaGate := newMediaGate(cfg, mgr, logger).Handler
 	logger.Info("media limits",
 		"maxFileSize", cfg.MediaMaxFileSizeBytes(),
 		"maxMediaBody", cfg.MediaMaxRequestBodyBytes(),
@@ -231,11 +230,19 @@ func main() {
 			statusH.RegisterRoutes(r)
 		})
 	})
+}
 
-	// Run server (blocks until shutdown)
-	if err := srv.Run(context.Background()); err != nil {
-		logger.Error("server error", "error", err)
-		os.Exit(1)
+// newMediaGate returns the gate for the routes that hold a whole media file in
+// memory: base64 body cap derived from MediaMaxFileSize, and a slot from the
+// process-wide media semaphore (shared with /media/download).
+func newMediaGate(cfg *config.Config, mgr *instance.Manager, logger *slog.Logger) *middleware.MediaGate {
+	return &middleware.MediaGate{
+		Slots:        mgr.MediaSlots(),
+		MaxBody:      cfg.MediaMaxRequestBodyBytes(),
+		ReadTimeout:  cfg.Server.ReadTimeoutDuration(),
+		WriteTimeout: cfg.Server.WriteTimeoutDuration() + whatsapp.MediaUploadWindow,
+		MaxWait:      whatsapp.MediaSlotWait,
+		Logger:       logger,
 	}
 }
 

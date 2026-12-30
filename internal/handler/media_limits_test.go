@@ -1,19 +1,25 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"math/rand"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/wsapi-chat/wsapi-app/internal/config"
 	"github.com/wsapi-chat/wsapi-app/internal/instance"
 	"github.com/wsapi-chat/wsapi-app/internal/server/middleware"
 	"github.com/wsapi-chat/wsapi-app/internal/whatsapp"
@@ -242,5 +248,53 @@ func TestSubmitPasskeyOverBodyLimitIs413(t *testing.T) {
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/session/passkey", strings.NewReader(strings.Repeat("a", 2048))))
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status %d, want 413", rec.Code)
+	}
+}
+
+// The server's own storage failing is a 500 that doesn't name server paths; the
+// log does.
+func TestStorageFailureIs500(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	t.Setenv("TMPDIR", missing)
+	var logs bytes.Buffer
+	h := &Handler{Logger: slog.New(slog.NewTextHandler(&logs, nil))}
+
+	// Without Content-Length, a body this size goes through a temp file.
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`"`+strings.Repeat("a", spoolThreshold)+`"`))
+	req.ContentLength = -1
+	rec := httptest.NewRecorder()
+	var v string
+	if h.Decode(rec, req, &v) || rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status %d, want 500", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), missing) {
+		t.Errorf("the response names a server path: %s", rec.Body)
+	}
+	if !strings.Contains(logs.String(), missing) || !strings.Contains(logs.String(), "level=ERROR") {
+		t.Errorf("the log doesn't have the cause as an error: %s", &logs)
+	}
+}
+
+// A file of exactly the maximum size fits in the body cap even if the client
+// escapes slashes, as PHP does by default.
+func TestMaxSizeFileWithEscapedSlashesFits(t *testing.T) {
+	const maxSize = 4 << 20
+	cfg := &config.Config{MediaMaxFileSize: strconv.Itoa(maxSize)}
+	data := make([]byte, maxSize)
+	_, _ = rand.New(rand.NewSource(1)).Read(data)
+	encoded := strings.ReplaceAll(base64.StdEncoding.EncodeToString(data), "/", `\/`)
+	// Leave out the room meant for the other fields.
+	caption := strings.Repeat("a", 1<<20-100)
+	body := `{"to":"5491100000000","caption":"` + caption + `","data":"` + encoded + `"}`
+
+	var req SendMediaRequest
+	ok := false
+	gate := &middleware.MediaGate{MaxBody: cfg.MediaMaxRequestBodyBytes()}
+	rec := httptest.NewRecorder()
+	gate.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ok = (&Handler{}).Decode(w, r, &req)
+	})).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+	if !ok || !bytes.Equal(req.Data, data) {
+		t.Fatalf("status %d: %.200s", rec.Code, rec.Body)
 	}
 }

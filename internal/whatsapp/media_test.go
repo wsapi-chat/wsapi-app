@@ -23,7 +23,7 @@ type mockDownloader struct {
 	err  error
 }
 
-func (m *mockDownloader) DownloadToFile(_ context.Context, _ whatsmeow.DownloadableMessage, f whatsmeow.File) error {
+func (m *mockDownloader) DownloadToFile(_ context.Context, _ whatsmeow.DownloadableMessage, f *TempFile) error {
 	if m.err != nil {
 		return m.err
 	}
@@ -199,7 +199,7 @@ type blockingDownloader struct {
 	release  chan struct{}
 }
 
-func (b *blockingDownloader) DownloadToFile(ctx context.Context, _ whatsmeow.DownloadableMessage, f whatsmeow.File) error {
+func (b *blockingDownloader) DownloadToFile(ctx context.Context, _ whatsmeow.DownloadableMessage, f *TempFile) error {
 	cur := atomic.AddInt32(&b.inFlight, 1)
 	for {
 		peak := atomic.LoadInt32(&b.peak)

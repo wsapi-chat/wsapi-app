@@ -420,13 +420,18 @@ func (c *Config) MaxRequestBodySizeBytes() int64 {
 	return parseSize(c.MaxRequestBodySize, 1<<20)
 }
 
+// mediaEscapeMargin is the fraction (1/16) of the base64 size added for JSON
+// encoders that write "/" as "\/", as PHP does by default. One base64 character
+// in 64 is a "/" in compressed data, so this leaves four times that.
+const mediaEscapeMargin = 16
+
 // mediaBodyOverhead is room for the JSON around the base64 payload (to,
 // caption, mentions, filename...).
 const mediaBodyOverhead = 1 << 20
 
 // MediaMaxRequestBodyBytes is the request body cap for routes that accept
 // media: a MediaMaxFileSize file encoded as base64 (4/3 of its size) plus
-// mediaBodyOverhead. 0 (no limit) when MediaMaxFileSize is 0.
+// room for escaped slashes and mediaBodyOverhead. 0 (no limit) when MediaMaxFileSize is 0.
 func (c *Config) MediaMaxRequestBodyBytes() int64 {
 	return mediaBodyLimit(c.MediaMaxFileSizeBytes())
 }
@@ -435,7 +440,8 @@ func mediaBodyLimit(maxFileSize int64) int64 {
 	if maxFileSize <= 0 {
 		return 0
 	}
-	return int64(base64.StdEncoding.EncodedLen(int(maxFileSize))) + mediaBodyOverhead
+	encoded := int64(base64.StdEncoding.EncodedLen(int(maxFileSize)))
+	return encoded + encoded/mediaEscapeMargin + mediaBodyOverhead
 }
 
 // parseSize parses sizes like "100MB", "512KB", "1GB" or a plain byte count.

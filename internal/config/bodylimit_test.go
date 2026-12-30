@@ -11,8 +11,9 @@ func TestBodySizeDefaults(t *testing.T) {
 	if got := c.MaxRequestBodySizeBytes(); got != 1<<20 {
 		t.Errorf("MaxRequestBodySizeBytes = %d, want 1 MiB", got)
 	}
-	// 100 MiB file -> base64 is 4/3 of it, plus 1 MiB for the JSON around it.
-	if got, want := c.MediaMaxRequestBodyBytes(), int64(139810136+1<<20); got != want {
+	// 100 MiB file -> base64 is 4/3 of it, plus 1/16 for escaped slashes and
+	// 1 MiB for the JSON around it.
+	if got, want := c.MediaMaxRequestBodyBytes(), int64(139810136+8738133+1<<20); got != want {
 		t.Errorf("MediaMaxRequestBodyBytes = %d, want %d", got, want)
 	}
 }
@@ -25,7 +26,7 @@ func TestBodySizeEnv(t *testing.T) {
 	if got := c.MaxRequestBodySizeBytes(); got != 2<<20 {
 		t.Errorf("MaxRequestBodySizeBytes = %d, want 2 MiB", got)
 	}
-	if got, want := c.MediaMaxRequestBodyBytes(), int64(22369624+1<<20); got != want {
+	if got, want := c.MediaMaxRequestBodyBytes(), int64(22369624+1398101+1<<20); got != want {
 		t.Errorf("MediaMaxRequestBodyBytes = %d, want %d", got, want)
 	}
 }

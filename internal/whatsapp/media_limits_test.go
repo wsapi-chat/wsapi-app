@@ -90,6 +90,17 @@ func TestResizeImageRejectsHugeDimensions(t *testing.T) {
 	}
 }
 
+// The largest photo of a 50 MP phone camera is accepted; one more row is not.
+func TestResizeImagePixelLimit(t *testing.T) {
+	// The file has no pixel data, so the accepted one fails later, on decoding.
+	if _, err := ResizeImageIfNeeded(pngHeader(t, 8192, 6144)); err == nil || errors.Is(err, ErrTooLarge) {
+		t.Errorf("8192x6144: err = %v, want a decoding error", err)
+	}
+	if _, err := ResizeImageIfNeeded(pngHeader(t, 8192, 6145)); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("8192x6145: err = %v, want ErrTooLarge", err)
+	}
+}
+
 func TestResizeImageAllowsNormalImages(t *testing.T) {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1000, 500))); err != nil {
@@ -109,15 +120,20 @@ func TestResizeImageAllowsNormalImages(t *testing.T) {
 }
 
 // chunkedDownloader writes the payload in small chunks like a network copy.
-type chunkedDownloader struct{ size int }
+type chunkedDownloader struct {
+	size    int
+	written int
+}
 
-func (c *chunkedDownloader) DownloadToFile(_ context.Context, _ whatsmeow.DownloadableMessage, f whatsmeow.File) error {
+func (c *chunkedDownloader) DownloadToFile(_ context.Context, _ whatsmeow.DownloadableMessage, f *TempFile) error {
 	chunk := make([]byte, 32*1024)
 	for left := c.size; left > 0; left -= len(chunk) {
 		if left < len(chunk) {
 			chunk = chunk[:left]
 		}
-		if _, err := f.Write(chunk); err != nil {
+		n, err := f.Write(chunk)
+		c.written += n
+		if err != nil {
 			return err
 		}
 	}
@@ -127,14 +143,18 @@ func (c *chunkedDownloader) DownloadToFile(_ context.Context, _ whatsmeow.Downlo
 func TestDownloadByID_StopsWritingAtCap(t *testing.T) {
 	// The media ID claims 512 bytes but the server keeps sending: the write
 	// must fail at the cap instead of landing a 4 MB file on disk.
-	svc := &MediaService{dl: &chunkedDownloader{size: 4 << 20}, maxFileSize: 64 << 10}
+	dl := &chunkedDownloader{size: 4 << 20}
+	svc := &MediaService{dl: dl, maxFileSize: 64 << 10}
 	_, err := svc.DownloadByID(context.Background(), encodeTestMediaID(512))
 	if !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("err = %v, want ErrTooLarge", err)
 	}
+	if limit := 64<<10 + encryptionOverhead; dl.written > limit {
+		t.Fatalf("%d bytes reached the disk, want at most %d", dl.written, limit)
+	}
 }
 
-func TestCappedFileAllowsEncryptionOverhead(t *testing.T) {
+func TestDownloadCapAllowsEncryptionOverhead(t *testing.T) {
 	// An encrypted file of a max-size plaintext is up to 26 bytes longer.
 	svc := &MediaService{dl: &chunkedDownloader{size: 1024 + encryptionOverhead}, maxFileSize: 1024}
 	_, err := svc.DownloadByID(context.Background(), encodeTestMediaID(1024))
@@ -167,8 +187,5 @@ func TestUploadMediaStreamsThroughReader(t *testing.T) {
 	}
 }
 
-// Compile-time check: the real client satisfies both interfaces.
-var (
-	_ mediaUploader   = (*whatsmeow.Client)(nil)
-	_ mediaDownloader = (*whatsmeow.Client)(nil)
-)
+// Compile-time check: the real client can be used for uploads.
+var _ mediaUploader = (*whatsmeow.Client)(nil)

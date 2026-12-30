@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"strings"
 	"time"
 
@@ -17,10 +16,10 @@ import (
 	"github.com/wsapi-chat/wsapi-app/internal/event"
 )
 
-// mediaDownloader is an internal interface for downloading media.
-// *whatsmeow.Client satisfies this interface.
+// mediaDownloader is an internal interface for downloading media, implemented
+// by clientDownloader.
 type mediaDownloader interface {
-	DownloadToFile(ctx context.Context, msg whatsmeow.DownloadableMessage, file whatsmeow.File) error
+	DownloadToFile(ctx context.Context, msg whatsmeow.DownloadableMessage, file *TempFile) error
 }
 
 // defaultDownloadTimeout caps how long a single whatsmeow download may
@@ -101,24 +100,24 @@ func (m *MediaService) DownloadByID(ctx context.Context, mediaID string) (*Media
 
 	// Download, verify and decrypt straight into a temp file: whatsmeow's
 	// Download holds the encrypted file and the decrypted copy in memory.
-	f, err := os.CreateTemp("", "wsapi-media-*")
+	f, err := NewTempFile("wsapi-media-*")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create temp file: %v", err)
+		return nil, err
 	}
-	// Unlink immediately — the fd keeps the file alive until Close.
-	_ = os.Remove(f.Name())
-
 	// The pre-download check trusts FileLength from the client-provided media
 	// ID, which could be spoofed. Cap what is written instead: the encrypted
 	// file is the plaintext plus up to one AES block of padding and the MAC.
-	var file whatsmeow.File = f
 	if m.maxFileSize > 0 {
-		file = &cappedFile{File: f, limit: m.maxFileSize + encryptionOverhead}
+		f.limit = m.maxFileSize + encryptionOverhead
 	}
-	if err := m.dl.DownloadToFile(dlCtx, downloadableMsg, file); err != nil {
+	if err := m.dl.DownloadToFile(dlCtx, downloadableMsg, f); err != nil {
 		_ = f.Close()
-		if errors.Is(err, ErrTooLarge) {
+		var storage *StorageError
+		switch {
+		case errors.Is(err, ErrTooLarge):
 			return nil, fmt.Errorf("%w: download exceeds limit of %d bytes", ErrTooLarge, m.maxFileSize)
+		case errors.As(err, &storage):
+			return nil, fmt.Errorf("failed to download media: %w", err)
 		}
 		return nil, fmt.Errorf("failed to download media: %v", err)
 	}
@@ -126,7 +125,7 @@ func (m *MediaService) DownloadByID(ctx context.Context, mediaID string) (*Media
 	st, err := f.Stat()
 	if err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("failed to stat temp file: %v", err)
+		return nil, fmt.Errorf("failed to stat temp file: %w", err)
 	}
 	size := st.Size()
 	if m.maxFileSize > 0 && size > m.maxFileSize {
@@ -137,7 +136,7 @@ func (m *MediaService) DownloadByID(ctx context.Context, mediaID string) (*Media
 
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("failed to seek temp file: %v", err)
+		return nil, fmt.Errorf("failed to seek temp file: %w", err)
 	}
 
 	return &MediaDownloadResult{
@@ -151,40 +150,6 @@ func (m *MediaService) DownloadByID(ctx context.Context, mediaID string) (*Media
 // encryptionOverhead is the most an encrypted media file adds to the
 // plaintext: one AES block of PKCS#7 padding plus the 10-byte MAC.
 const encryptionOverhead = 16 + 10
-
-// cappedFile fails writes that would grow the file past limit with
-// ErrTooLarge, so an oversized download stops early instead of filling the
-// disk. Only Write/WriteAt are overridden; ReadFrom is not promoted (File is
-// an interface), so io.Copy into it goes through Write.
-type cappedFile struct {
-	whatsmeow.File
-	limit int64
-	off   int64
-}
-
-func (c *cappedFile) Write(p []byte) (int, error) {
-	if c.off+int64(len(p)) > c.limit {
-		return 0, ErrTooLarge
-	}
-	n, err := c.File.Write(p)
-	c.off += int64(n)
-	return n, err
-}
-
-func (c *cappedFile) WriteAt(p []byte, off int64) (int, error) {
-	if off+int64(len(p)) > c.limit {
-		return 0, ErrTooLarge
-	}
-	return c.File.WriteAt(p, off)
-}
-
-func (c *cappedFile) Seek(offset int64, whence int) (int64, error) {
-	pos, err := c.File.Seek(offset, whence)
-	if err == nil {
-		c.off = pos
-	}
-	return pos, err
-}
 
 func buildDownloadableMessage(info event.MediaDownloadInfo) whatsmeow.DownloadableMessage {
 	switch info.MediaType {

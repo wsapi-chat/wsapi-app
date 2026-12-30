@@ -84,7 +84,7 @@ func NewService(ctx context.Context, container *sqlstore.Container, deviceID str
 	svc.Chats = &ChatService{client: waClient, logger: logger, chatStore: chatStore, queryTimeout: sendTimeout, sendPeer: waClient.SendPeerMessage}
 	svc.Account = &UserMeService{client: waClient, logger: logger}
 	svc.Users = &UserService{client: waClient, logger: logger}
-	svc.Media = &MediaService{dl: waClient, logger: logger, maxFileSize: maxMediaFileSize, slots: mediaDownloadSlots}
+	svc.Media = &MediaService{dl: clientDownloader{client: waClient}, logger: logger, maxFileSize: maxMediaFileSize, slots: mediaDownloadSlots}
 	svc.Session = &SessionService{client: waClient, gate: gate, logger: logger}
 	// Passkey pairing state is tracked from the client's own event stream so
 	// it works for QR and pair-code pairings alike.
