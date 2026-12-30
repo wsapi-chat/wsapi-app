@@ -135,6 +135,8 @@ Requires `X-Api-Key` header with the admin API key.
 |--------|------|-------------|
 | GET | `/media/download` | Download media by ID |
 
+Request bodies are capped: 1 MB on routes without media (`WSAPI_MAX_REQUEST_BODY_SIZE`), and the base64 size of a `WSAPI_MEDIA_MAX_FILE_SIZE` file (default 100 MB) plus 1 MB on routes that carry media. Bodies or files over a limit get `413`. Media routes and `GET /media/download` share a process-wide pool of media slots; a request that gets no slot within 15 seconds gets `503` with `Retry-After: 5`. See [Configuration](Configuration#request-and-media-size-limits).
+
 ## Chats
 
 | Method | Path | Description |

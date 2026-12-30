@@ -1,12 +1,15 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"os"
 
 	"github.com/wsapi-chat/wsapi-app/internal/httputil"
 	"github.com/wsapi-chat/wsapi-app/internal/instance"
@@ -22,6 +25,18 @@ const statusClientClosedRequest = 499
 // Handler provides shared helpers for all HTTP handlers.
 type Handler struct {
 	Logger *slog.Logger
+	// MediaGate wraps the routes that carry media (base64 data, media URLs,
+	// pictures): larger body cap plus a process-wide concurrency slot. Set before
+	// RegisterRoutes; nil leaves those routes unwrapped.
+	MediaGate func(http.Handler) http.Handler
+}
+
+// media returns the middleware for media routes, or a no-op when unset.
+func (h *Handler) media() func(http.Handler) http.Handler {
+	if h.MediaGate == nil {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return h.MediaGate
 }
 
 // Instance extracts the resolved Instance from the request context.
@@ -32,8 +47,27 @@ func (h *Handler) Instance(r *http.Request) *instance.Instance {
 
 // Decode reads and validates a JSON request body into target.
 // Returns false and writes an error response if decoding or validation fails.
+//
+// The body is read whole and then unmarshalled: json.Decoder would grow its own
+// buffer by doubling, holding up to twice a large base64 body. Base64 fields
+// typed []byte are decoded straight from that buffer, without an intermediate
+// string. A body over the route's cap (see middleware.BodyLimit) gets 413.
 func (h *Handler) Decode(w http.ResponseWriter, r *http.Request, target any) bool {
-	if err := json.NewDecoder(r.Body).Decode(target); err != nil {
+	body, err := readBody(r)
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			h.Error(w, middleware.BodyTooLargeDetail(maxErr.Limit), http.StatusRequestEntityTooLarge)
+			return false
+		}
+		h.Error(w, fmt.Sprintf("invalid request body: %s", err), http.StatusBadRequest)
+		return false
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		h.Error(w, "invalid request body: EOF", http.StatusBadRequest)
+		return false
+	}
+	if err := json.Unmarshal(body, target); err != nil {
 		h.Error(w, fmt.Sprintf("invalid request body: %s", err), http.StatusBadRequest)
 		return false
 	}
@@ -42,6 +76,63 @@ func (h *Handler) Decode(w http.ResponseWriter, r *http.Request, target any) boo
 		return false
 	}
 	return true
+}
+
+// spoolThreshold is the size above which a body of unknown length is staged
+// on disk before being loaded into memory.
+const spoolThreshold = 1 << 20
+
+// readBody reads the whole request body into a buffer allocated once at its
+// final size. With a Content-Length that is direct. Without one (chunked, as
+// some reverse proxies forward requests) a growing buffer would hold up to
+// twice the body while it doubles, so anything over spoolThreshold is first
+// written to a temp file and then read back into an exact-size slice.
+//
+// A Content-Length over the route's cap is rejected before anything is
+// allocated: the buffer is sized from the header, so trusting it would let a
+// tiny request reserve gigabytes. With no cap, a large Content-Length takes the
+// temp-file path, which only holds what actually arrives.
+func readBody(r *http.Request) ([]byte, error) {
+	if r.Body == nil {
+		return nil, nil
+	}
+	limit := middleware.BodyLimitFrom(r.Context())
+	n := r.ContentLength
+	if limit > 0 && n > limit {
+		return nil, &http.MaxBytesError{Limit: limit}
+	}
+	var buf bytes.Buffer
+	if n > 0 && n < 1<<31 && (limit > 0 || n <= spoolThreshold) {
+		buf.Grow(int(n) + bytes.MinRead)
+		_, err := buf.ReadFrom(r.Body)
+		return buf.Bytes(), err
+	}
+
+	if _, err := buf.ReadFrom(io.LimitReader(r.Body, spoolThreshold)); err != nil || buf.Len() < spoolThreshold {
+		return buf.Bytes(), err
+	}
+
+	f, err := os.CreateTemp("", "wsapi-body-*")
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temp file: %w", err)
+	}
+	_ = os.Remove(f.Name()) // the fd keeps it alive until Close
+	defer func() { _ = f.Close() }()
+	if _, err := f.Write(buf.Bytes()); err != nil {
+		return nil, fmt.Errorf("failed to write temp file: %w", err)
+	}
+	if _, err := io.Copy(f, r.Body); err != nil {
+		return nil, err // includes *http.MaxBytesError
+	}
+	size, err := f.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return nil, fmt.Errorf("failed to size temp file: %w", err)
+	}
+	out := make([]byte, size)
+	if _, err := f.ReadAt(out, 0); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("failed to read temp file: %w", err)
+	}
+	return out, nil
 }
 
 // JSON writes a JSON response with the given status code.
@@ -80,6 +171,9 @@ func (h *Handler) ServiceError(w http.ResponseWriter, err error) {
 		level = slog.LevelDebug
 	}
 	h.log().Log(context.Background(), level, "request failed", "status", status, "error", err)
+	if status == http.StatusServiceUnavailable {
+		w.Header().Set("Retry-After", "5")
+	}
 
 	if status == statusClientClosedRequest {
 		// Client disconnected before we could respond. The body likely
@@ -104,6 +198,8 @@ func (h *Handler) serviceStatus(err error) int {
 		return http.StatusBadGateway
 	case errors.Is(err, whatsapp.ErrTooLarge):
 		return http.StatusRequestEntityTooLarge
+	case errors.Is(err, whatsapp.ErrBusy):
+		return http.StatusServiceUnavailable
 	case errors.Is(err, whatsapp.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
 	case whatsapp.IsUpstreamTimeout(err):

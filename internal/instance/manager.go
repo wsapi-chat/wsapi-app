@@ -70,6 +70,13 @@ func NewManager(st *whatsapp.InstanceStore, container *sqlstore.Container, chatS
 	}
 }
 
+// MediaSlots returns the process-wide media semaphore (nil = unlimited). The HTTP
+// media gate takes slots from it for sends; /media/download takes them inside
+// MediaService, so both kinds of work share one cap.
+func (m *Manager) MediaSlots() chan struct{} {
+	return m.mediaDownloadSlots
+}
+
 // GetInstance returns the instance with the given ID. It satisfies the
 // middleware.InstanceResolver interface so the middleware can look up
 // instances and validate their API keys.

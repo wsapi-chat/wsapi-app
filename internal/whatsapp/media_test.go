@@ -1,6 +1,7 @@
 package whatsapp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -15,20 +16,19 @@ import (
 	"github.com/wsapi-chat/wsapi-app/internal/event"
 )
 
-// mockDownloader returns a fixed []byte for any Download call.
+// mockDownloader writes a fixed payload for any DownloadToFile call, through
+// io.Copy like whatsmeow does.
 type mockDownloader struct {
 	data []byte
 	err  error
 }
 
-func (m *mockDownloader) Download(_ context.Context, _ whatsmeow.DownloadableMessage) ([]byte, error) {
+func (m *mockDownloader) DownloadToFile(_ context.Context, _ whatsmeow.DownloadableMessage, f whatsmeow.File) error {
 	if m.err != nil {
-		return nil, m.err
+		return m.err
 	}
-	// Return a copy so the original stays alive for multiple calls.
-	out := make([]byte, len(m.data))
-	copy(out, m.data)
-	return out, nil
+	_, err := io.Copy(f, bytes.NewReader(m.data))
+	return err
 }
 
 // encodeTestMediaID creates a media ID for testing with the given file length.
@@ -199,7 +199,7 @@ type blockingDownloader struct {
 	release  chan struct{}
 }
 
-func (b *blockingDownloader) Download(ctx context.Context, _ whatsmeow.DownloadableMessage) ([]byte, error) {
+func (b *blockingDownloader) DownloadToFile(ctx context.Context, _ whatsmeow.DownloadableMessage, f whatsmeow.File) error {
 	cur := atomic.AddInt32(&b.inFlight, 1)
 	for {
 		peak := atomic.LoadInt32(&b.peak)
@@ -211,9 +211,10 @@ func (b *blockingDownloader) Download(ctx context.Context, _ whatsmeow.Downloada
 
 	select {
 	case <-b.release:
-		return []byte("ok"), nil
+		_, err := f.Write([]byte("ok"))
+		return err
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return ctx.Err()
 	}
 }
 
@@ -472,4 +473,19 @@ func TestDownloadByID_NoLeakAfterRepeatedDownloads(t *testing.T) {
 	}
 	t.Logf("heap growth after %d × %dMB downloads: %d KB (OK)",
 		iterations, payloadSize>>20, growth>>10)
+}
+
+// A download that can't get a slot within slotWait fails with ErrBusy (503)
+// instead of waiting for as long as the client does.
+func TestDownloadByID_SlotWaitIsBusy(t *testing.T) {
+	slots := make(chan struct{}, 1)
+	slots <- struct{}{}
+	svc := &MediaService{dl: &blockingDownloader{release: make(chan struct{})}, slots: slots, slotWait: 30 * time.Millisecond}
+	_, err := svc.DownloadByID(context.Background(), encodeTestMediaID(8))
+	if !errors.Is(err, ErrBusy) {
+		t.Fatalf("err = %v, want ErrBusy", err)
+	}
+	if len(slots) != 1 {
+		t.Fatal("slot accounting changed by a timed-out waiter")
+	}
 }

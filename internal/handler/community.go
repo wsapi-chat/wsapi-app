@@ -24,7 +24,7 @@ func (h *CommunityHandler) RegisterRoutes(r chi.Router) {
 		r.Post("/{id}/leave", h.Leave)
 		r.Put("/{id}/name", h.SetName)
 		r.Put("/{id}/description", h.SetDescription)
-		r.Post("/{id}/picture", h.SetPicture)
+		r.With(h.media()).Post("/{id}/picture", h.SetPicture)
 		r.Put("/{id}/settings/locked", h.SetLocked)
 		r.Put("/{id}/participants", h.UpdateParticipants)
 		r.Get("/{id}/participants", h.GetParticipants)

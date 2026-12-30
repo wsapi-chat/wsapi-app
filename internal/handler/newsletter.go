@@ -19,7 +19,7 @@ func NewNewsletterHandler(logger *slog.Logger) *NewsletterHandler {
 func (h *NewsletterHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/newsletters", func(r chi.Router) {
 		r.Get("/", h.List)
-		r.Post("/", h.Create)
+		r.With(h.media()).Post("/", h.Create)
 		r.Get("/invite/{code}", h.GetByInviteCode)
 		r.Get("/{id}", h.Get)
 		r.Put("/{id}/subscription", h.SetSubscription)

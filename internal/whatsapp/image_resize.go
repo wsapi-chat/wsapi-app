@@ -10,12 +10,29 @@ import (
 	"github.com/disintegration/imaging"
 )
 
+// maxImagePixels caps the dimensions of an image we decode (group and
+// community pictures). Decoding allocates width*height pixels whatever the
+// file size, so a tiny PNG declaring 50000x50000 would need ~10 GB. 50 MP
+// covers full-resolution photos from current phones (48–50 MP sensors) and
+// decodes to at most ~75 MB for a JPEG or ~200 MB for an 8-bit RGBA PNG.
+const maxImagePixels = 50_000_000
+
 // ResizeImageIfNeeded resizes an image if it is larger than 640 pixels in any
 // direction while maintaining the aspect ratio. Returns the resized image as
-// a byte slice.
+// a byte slice. Images over maxImagePixels fail with ErrTooLarge before
+// being decoded.
 func ResizeImageIfNeeded(imageData []byte) ([]byte, error) {
 	if len(imageData) == 0 {
 		return nil, fmt.Errorf("empty image data")
+	}
+
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(imageData))
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode image: %v", err)
+	}
+	if px := int64(cfg.Width) * int64(cfg.Height); px > maxImagePixels {
+		return nil, fmt.Errorf("%w: image is %dx%d (%d pixels), the limit is %d pixels",
+			ErrTooLarge, cfg.Width, cfg.Height, px, maxImagePixels)
 	}
 
 	img, format, err := image.Decode(bytes.NewReader(imageData))

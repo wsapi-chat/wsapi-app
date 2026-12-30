@@ -29,8 +29,8 @@ func (h *StatusHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/status", func(r chi.Router) {
 		r.Get("/privacy", h.GetPrivacy)
 		r.Post("/text", h.PostText)
-		r.Post("/image", h.PostImage)
-		r.Post("/video", h.PostVideo)
+		r.With(h.media()).Post("/image", h.PostImage)
+		r.With(h.media()).Post("/video", h.PostVideo)
 		r.Post("/{messageId}/delete", h.Delete)
 	})
 }
@@ -75,7 +75,7 @@ func (h *StatusHandler) PostImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst := h.Instance(r)
-	data, err := req.resolveData(r.Context())
+	data, err := req.resolveData(r.Context(), inst.Service.MaxMediaFileSize())
 	if err != nil {
 		h.ServiceError(w, err)
 		return
@@ -94,7 +94,7 @@ func (h *StatusHandler) PostVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst := h.Instance(r)
-	data, err := req.resolveData(r.Context())
+	data, err := req.resolveData(r.Context(), inst.Service.MaxMediaFileSize())
 	if err != nil {
 		h.ServiceError(w, err)
 		return

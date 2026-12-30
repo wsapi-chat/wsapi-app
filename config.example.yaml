@@ -27,8 +27,9 @@ logging:
 
 httpProxy: "" # HTTP proxy URL for outbound requests (env: WSAPI_HTTP_PROXY)
 
-mediaMaxFileSize: "100MB" # Per-file size cap for /media/download (env: WSAPI_MEDIA_MAX_FILE_SIZE)
-mediaMaxConcurrentDownloads: 2 # Process-wide cap on concurrent /media/download decrypts; 0 = unlimited (env: WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS)
+maxRequestBodySize: "1MB" # Body cap for routes without media, else 413; "0" = no limit (env: WSAPI_MAX_REQUEST_BODY_SIZE)
+mediaMaxFileSize: "100MB" # Per-file size cap for media sends and /media/download, else 413; media routes take a body up to its base64 size + 1MB; "0" = no limit (env: WSAPI_MEDIA_MAX_FILE_SIZE)
+mediaMaxConcurrentDownloads: 2 # Process-wide slots shared by media sends and /media/download, 503 after waiting 15s; 0 = unlimited (env: WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS)
 mediaAllowPrivateUrls: false # let media "url" fields reach loopback/private/link-local addresses, e.g. a LAN file server (env: WSAPI_MEDIA_ALLOW_PRIVATE_URLS)
 historySyncConcurrency: 1 # Process-wide cap on history sync chunks processed at once; each instance always processes one at a time, in order; 0 = unlimited (env: WSAPI_HISTORY_SYNC_CONCURRENCY)
 

@@ -24,12 +24,12 @@ func NewMessageHandler(logger *slog.Logger) *MessageHandler {
 func (h *MessageHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/messages", func(r chi.Router) {
 		r.Post("/text", h.SendText)
-		r.Post("/image", h.SendImage)
-		r.Post("/video", h.SendVideo)
-		r.Post("/audio", h.SendAudio)
-		r.Post("/voice", h.SendVoice)
-		r.Post("/document", h.SendDocument)
-		r.Post("/sticker", h.SendSticker)
+		r.With(h.media()).Post("/image", h.SendImage)
+		r.With(h.media()).Post("/video", h.SendVideo)
+		r.With(h.media()).Post("/audio", h.SendAudio)
+		r.With(h.media()).Post("/voice", h.SendVoice)
+		r.With(h.media()).Post("/document", h.SendDocument)
+		r.With(h.media()).Post("/sticker", h.SendSticker)
 		r.Post("/contact", h.SendContact)
 		r.Post("/location", h.SendLocation)
 		r.Post("/link", h.SendLink)
@@ -47,20 +47,32 @@ func (h *MessageHandler) RegisterRoutes(r chi.Router) {
 // Shared types
 
 // MediaData provides common fields and logic for resolving media from base64 data or URL.
+//
+// Data is []byte so encoding/json decodes the base64 straight from the request
+// buffer, without first copying it into a string (which held a second
+// base64-sized copy of every file in memory).
 type MediaData struct {
-	Data string `json:"data,omitempty"`
+	Data []byte `json:"data,omitempty"`
 	URL  string `json:"url,omitempty" validate:"omitempty,url"`
 }
 
-func (m *MediaData) resolveData(ctx context.Context) ([]byte, error) {
-	if m.Data != "" && m.URL != "" {
+// resolveData returns the media bytes, from data or by downloading url, and
+// enforces maxSize (0 = no limit) on both with whatsapp.ErrTooLarge (413).
+// Data is handed over and cleared, so the request no longer pins it.
+func (m *MediaData) resolveData(ctx context.Context, maxSize int64) ([]byte, error) {
+	if len(m.Data) > 0 && m.URL != "" {
 		return nil, fmt.Errorf("provide either data or url, not both")
 	}
-	if m.Data != "" {
-		return base64.StdEncoding.DecodeString(m.Data)
+	if len(m.Data) > 0 {
+		data := m.Data
+		m.Data = nil
+		if maxSize > 0 && int64(len(data)) > maxSize {
+			return nil, fmt.Errorf("%w: media is %d bytes, the limit is %d bytes", whatsapp.ErrTooLarge, len(data), maxSize)
+		}
+		return data, nil
 	}
 	if m.URL != "" {
-		return whatsapp.DownloadMediaFromURL(ctx, m.URL)
+		return whatsapp.DownloadMediaFromURL(ctx, m.URL, maxSize)
 	}
 	return nil, fmt.Errorf("either data or url is required")
 }
@@ -221,7 +233,7 @@ func (h *MessageHandler) SendImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst := h.Instance(r)
-	data, err := req.resolveData(r.Context())
+	data, err := req.resolveData(r.Context(), inst.Service.MaxMediaFileSize())
 	if err != nil {
 		h.ServiceError(w, err)
 		return
@@ -240,7 +252,7 @@ func (h *MessageHandler) SendVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst := h.Instance(r)
-	data, err := req.resolveData(r.Context())
+	data, err := req.resolveData(r.Context(), inst.Service.MaxMediaFileSize())
 	if err != nil {
 		h.ServiceError(w, err)
 		return
@@ -259,7 +271,7 @@ func (h *MessageHandler) SendAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst := h.Instance(r)
-	data, err := req.resolveData(r.Context())
+	data, err := req.resolveData(r.Context(), inst.Service.MaxMediaFileSize())
 	if err != nil {
 		h.ServiceError(w, err)
 		return
@@ -278,7 +290,7 @@ func (h *MessageHandler) SendVoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst := h.Instance(r)
-	data, err := req.resolveData(r.Context())
+	data, err := req.resolveData(r.Context(), inst.Service.MaxMediaFileSize())
 	if err != nil {
 		h.ServiceError(w, err)
 		return
@@ -297,7 +309,7 @@ func (h *MessageHandler) SendDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst := h.Instance(r)
-	data, err := req.resolveData(r.Context())
+	data, err := req.resolveData(r.Context(), inst.Service.MaxMediaFileSize())
 	if err != nil {
 		h.ServiceError(w, err)
 		return
@@ -316,7 +328,7 @@ func (h *MessageHandler) SendSticker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inst := h.Instance(r)
-	data, err := req.resolveData(r.Context())
+	data, err := req.resolveData(r.Context(), inst.Service.MaxMediaFileSize())
 	if err != nil {
 		h.ServiceError(w, err)
 		return

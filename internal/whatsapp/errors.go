@@ -22,6 +22,16 @@ var ErrUpstream = errors.New("upstream error")
 // ErrTooLarge indicates the requested media file exceeds the configured size limit.
 var ErrTooLarge = errors.New("file too large")
 
+// ErrBusy indicates a process-wide slot (e.g. the media semaphore) did not free
+// up within its wait budget. Retryable: answered with 503 and Retry-After.
+var ErrBusy = errors.New("busy")
+
+// MediaSlotWait is how long a media request (send or /media/download) waits
+// for a slot from the process-wide media semaphore before giving up with 503.
+// Shorter than the 30s that many HTTP clients and proxies wait by default, so
+// callers get a retryable answer instead of timing out.
+const MediaSlotWait = 15 * time.Second
+
 // ErrTimeout indicates a service-side wait exceeded its budget. Distinct from
 // context.Canceled (caller went away): this is the server giving up.
 var ErrTimeout = errors.New("timeout")

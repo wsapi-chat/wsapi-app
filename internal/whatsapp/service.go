@@ -41,7 +41,8 @@ type Service struct {
 // existing device store is loaded; otherwise a new device is created.
 //
 // mediaDownloadSlots, when non-nil, is a process-wide channel shared by every
-// Service to cap the number of concurrent /media/download operations. Pass nil
+// Service to cap the number of concurrent /media/download operations (the
+// HTTP media gate takes slots from the same channel for media sends). Pass nil
 // to leave concurrency unbounded.
 func NewService(ctx context.Context, container *sqlstore.Container, deviceID string, logger, waLogger *slog.Logger, chatStore *ChatStore, contactStore *ContactStore, historySyncStore *HistorySyncStore, maxMediaFileSize int64, mediaDownloadSlots chan struct{}, sendTimeout time.Duration) (*Service, error) {
 	var deviceStore *store.Device
@@ -94,6 +95,15 @@ func NewService(ctx context.Context, container *sqlstore.Container, deviceID str
 	svc.HistorySync = &HistorySyncService{client: waClient, logger: logger, store: historySyncStore}
 
 	return svc, nil
+}
+
+// MaxMediaFileSize is the per-file media size cap in bytes for sends and
+// downloads (0 = no limit).
+func (s *Service) MaxMediaFileSize() int64 {
+	if s == nil || s.Media == nil {
+		return 0
+	}
+	return s.Media.maxFileSize
 }
 
 // SetMaxParallelRetryReceipts caps the number of retry-receipt handlers that

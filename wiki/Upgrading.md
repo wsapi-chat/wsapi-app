@@ -53,3 +53,14 @@ Cloud Account APIs and SSE delivery are separate Cloud features. The OSS adminis
 - **`message_history_sync` can now arrive with `"messages": []`.** If you consume this event, you can receive an empty array in answer to `POST /chats/{chatId}/messages`: it means you reached the end of the chat's history. Before, no event was sent in that case. Make sure your code accepts the empty array (for example, that it does not read the first message without checking) and stops requesting more pages of that chat. Events from `POST /session/flush-history` are never empty.
 - Not receiving an event still does not mean the end of the history: the phone may be offline, or may have older messages that it did not send. See [History Sync](History-Sync).
 - `POST /chats/{chatId}/messages` accepts an optional `lastMessageTimestamp`, the RFC 3339 timestamp of the oldest message you already have. We recommend sending it: without it, the phone does not answer when it does not know the message's ID. You do not have to change existing requests: without the field, the request works as before.
+
+## OSS (next release)
+
+**This release rejects requests that earlier versions accepted.** Check these points before upgrading:
+
+- **Request bodies are capped (`413`).** Routes without media accept up to 1 MB. If you send larger ones (for example, `POST /users/check` with tens of thousands of numbers, or a large `jpegThumbnail`), raise `WSAPI_MAX_REQUEST_BODY_SIZE`, or set it to `0` for no limit, as before.
+- **`WSAPI_MEDIA_MAX_FILE_SIZE` now applies to media sends too, not only to `/media/download` (`413`).** The default is 100 MB. If you had lowered it for downloads, sends now get the same limit. Raise it to send larger files, or set it to `0` for no limit; that also removes the limit on downloads.
+- **Media sends now take turns (`503`).** They share the slots of `WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS` (default 2) with `/media/download`, and a request that gets no slot in 15 seconds is answered with `503` and `Retry-After: 5`. Make sure your client retries it, or raise the number of slots. `0` removes the limit, as before for sends; that also removes the limit on downloads.
+- **Changes with no setting to undo them:** a media `url` over 50 MB is answered with `413` instead of `400`; a body with content after the JSON object is rejected with `400` instead of having the extra content ignored; group and community pictures over 50 megapixels are rejected with `413`.
+- **Media sends now need a writable temporary directory** (`/tmp` by default) with free space for the file. Check this if your container has a read-only root filesystem.
+- Memory per media request is much lower. See [Memory and disk per media request](Configuration#memory-and-disk-per-media-request) to size a small server.

@@ -23,7 +23,7 @@ func (h *GroupHandler) RegisterRoutes(r chi.Router) {
 		r.Get("/{id}", h.Get)
 		r.Put("/{id}/name", h.SetName)
 		r.Put("/{id}/description", h.SetDescription)
-		r.Post("/{id}/picture", h.SetPicture)
+		r.With(h.media()).Post("/{id}/picture", h.SetPicture)
 		r.Post("/{id}/leave", h.Leave)
 		r.Get("/{id}/participants", h.GetParticipants)
 		r.Put("/{id}/participants", h.UpdateParticipants)

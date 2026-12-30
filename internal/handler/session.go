@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/wsapi-chat/wsapi-app/internal/server/middleware"
 	"github.com/wsapi-chat/wsapi-app/internal/validate"
 )
 
@@ -117,6 +119,11 @@ func (h *SessionHandler) SubmitPasskey(w http.ResponseWriter, r *http.Request) {
 	inst := h.Instance(r)
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxPasskeyResponseBytes+1))
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) { // maxRequestBodySize set below the passkey cap
+		h.Error(w, middleware.BodyTooLargeDetail(maxErr.Limit), http.StatusRequestEntityTooLarge)
+		return
+	}
 	if err != nil {
 		h.Error(w, "failed to read request body", http.StatusBadRequest)
 		return
