@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-30
+
 ### Changed
 
 - **BREAKING: request bodies are capped, and larger ones get `413`.** Routes without media accept up to 1 MB (`maxRequestBodySize`, `WSAPI_MAX_REQUEST_BODY_SIZE`). Media routes accept the base64 size of a `WSAPI_MEDIA_MAX_FILE_SIZE` file plus some room, about 142.7 MB by default. Before, there was no limit. To go back, set `WSAPI_MAX_REQUEST_BODY_SIZE=0` and `WSAPI_MEDIA_MAX_FILE_SIZE=0`
@@ -16,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - Group and community pictures over 50 megapixels (8192 x 6144 pixels) get `413` before being decoded, so a tiny file that declares huge dimensions no longer exhausts memory. This cannot be undone with a setting
 - Media uploads to WhatsApp that make no progress for one minute get `504`, and the message is not sent. Before, they waited without a limit. Uploads that keep moving are not cut, however slow, and media routes keep the connection open up to 15 minutes longer than `writeTimeout` to answer them
 - Media requests that fail because the temporary directory is not writable or the disk is full get `500`, with the cause in the log. Before, downloads answered `400` with the path of the file
+- Two failures during a media upload to WhatsApp changed their response code. If the client disconnects, the request is logged as `499` instead of `400`. If WhatsApp does not answer when the server renews its media connection, the response is `504` instead of `400`
 - The error for invalid base64 in `data` is now `invalid request body: illegal base64 data at input byte N`. Before, it had no `invalid request body: ` prefix. It is still a `400`
 - Media sends now need a writable temporary directory with free space for the file, as `/media/download` already did. Check this if your container has a read-only root filesystem
 

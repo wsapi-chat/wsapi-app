@@ -45,7 +45,7 @@ type TempFile struct {
 	// disk.
 	limit int64
 	off   int64
-	// truncated records a Truncate call: see downloadFromHosts.
+	// truncated records a Truncate call: see clientDownloader.
 	truncated bool
 }
 
