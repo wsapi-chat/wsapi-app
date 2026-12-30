@@ -87,6 +87,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
 
     get:
       tags: [Instances]
@@ -183,6 +185,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
 
   /admin/instances/{id}/restart:
     put:
@@ -641,6 +645,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -683,8 +689,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/video:
     post:
@@ -724,8 +736,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/audio:
     post:
@@ -764,8 +782,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/voice:
     post:
@@ -801,8 +825,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/document:
     post:
@@ -841,8 +871,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/sticker:
     post:
@@ -880,8 +916,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /messages/contact:
     post:
@@ -917,6 +959,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -959,6 +1003,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1001,6 +1047,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1041,6 +1089,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1071,6 +1121,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1102,6 +1154,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1133,6 +1187,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1174,6 +1230,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1204,6 +1262,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1236,6 +1296,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1289,6 +1351,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1343,6 +1407,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1370,6 +1436,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1404,8 +1472,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
 
   /groups/{id}/leave:
     post:
@@ -1501,6 +1571,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1586,6 +1658,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1613,6 +1687,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1640,6 +1716,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1667,6 +1745,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1693,6 +1773,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1719,6 +1801,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1817,6 +1901,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1870,6 +1956,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1945,6 +2033,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1972,6 +2062,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2006,8 +2098,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
 
   /communities/{id}/settings/locked:
     put:
@@ -2033,6 +2127,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2109,6 +2205,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2222,6 +2320,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2249,6 +2349,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2328,6 +2430,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2507,8 +2611,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
 
   /users/me/presence:
     put:
@@ -2533,6 +2639,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2597,6 +2705,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2631,6 +2741,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2715,8 +2827,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
 
   # ─── Chats ──────────────────────────────────────────────────────────
 
@@ -2859,6 +2975,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2905,6 +3023,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2931,6 +3051,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2957,6 +3079,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -2983,6 +3107,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -3009,6 +3135,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -3067,6 +3195,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -3120,6 +3250,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -3176,8 +3308,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
 
   /newsletters/invite/{code}:
     get:
@@ -3271,6 +3405,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -3307,6 +3443,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -3365,6 +3503,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -3403,8 +3543,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /status/video:
     post:
@@ -3441,8 +3587,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/DeviceNotPaired"
+        "413":
+          $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "#/components/responses/MediaServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/MediaSendTimeout"
 
   /status/{messageId}/delete:
     post:
@@ -3610,6 +3762,102 @@ components:
           example:
             status: 503
             detail: "instance not available"
+
+    PayloadTooLarge:
+      description: |
+        Request body too large. Routes without media accept bodies up to
+        `WSAPI_MAX_REQUEST_BODY_SIZE` (default 1 MB).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            status: 413
+            detail: "request body too large: the limit for this endpoint is 1048576 bytes"
+
+    MediaTooLarge:
+      description: |
+        Media over the size limits. Returned when:
+        - the request body is over the media cap: the base64 size of a
+          `WSAPI_MEDIA_MAX_FILE_SIZE` file, plus 1/16 for escaped slashes and
+          1 MB for the rest of the JSON (about 142.7 MB with the default 100 MB);
+        - the decoded `data`, or the file at `url`, is over
+          `WSAPI_MEDIA_MAX_FILE_SIZE` (default 100 MB). Files fetched from a
+          `url` are also capped at 50 MB;
+        - a group or community picture is over 50 megapixels (8192 x 6144 pixels);
+        - on `GET /media/download`, the file is over `WSAPI_MEDIA_MAX_FILE_SIZE`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            body:
+              summary: Request body over the media cap
+              value:
+                status: 413
+                detail: "request body too large: the limit for this endpoint is 149596845 bytes"
+            file:
+              summary: Decoded file over WSAPI_MEDIA_MAX_FILE_SIZE
+              value:
+                status: 413
+                detail: "file too large: media is 115343360 bytes, the limit is 104857600 bytes"
+
+    StorageFailure:
+      description: |
+        The server could not use its temporary storage: the directory is not
+        writable or the disk is full. The cause is in the server's log.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            status: 500
+            detail: "failed to upload media: the server could not use its temporary storage"
+
+    MediaSendTimeout:
+      description: |
+        WhatsApp did not answer in time. Returned when:
+        - the upload of the file made no progress for one minute. The message
+          was not sent, so it can be retried;
+        - WhatsApp did not acknowledge the message in time. It may have been
+          delivered.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            status: 504
+            detail: "failed to upload media: timeout: WhatsApp's media server stopped responding for 1m0s during the upload; the message was not sent"
+
+    MediaServiceUnavailable:
+      description: |
+        Service unavailable. Returned when:
+        - the instance is not available (not connected);
+        - no media slot freed up within 15 seconds. Media sends, status posts,
+          pictures and `GET /media/download` share a process-wide pool of
+          `WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS` slots (default 2). Retry after
+          the `Retry-After` delay.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema:
+            type: integer
+            example: 5
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            busy:
+              summary: No media slot free
+              value:
+                status: 503
+                detail: "media slots are busy, retry later"
+            unavailable:
+              summary: Instance not available
+              value:
+                status: 503
+                detail: "instance not available"
 
     DeviceNotPaired:
       description: Device is not paired. Complete the pairing process first.
@@ -3964,11 +4212,11 @@ components:
           description: Recipient JID
         data:
           type: string
-          description: Base64-encoded file data (mutually exclusive with `url`)
+          description: Base64-encoded file data (mutually exclusive with `url`). Decoded size up to `WSAPI_MEDIA_MAX_FILE_SIZE` (default 100 MB), otherwise `413`
         url:
           type: string
           format: uri
-          description: URL to download the media from (mutually exclusive with `data`, max 50 MB). Must be http or https; private, loopback and link-local addresses are rejected with 400 unless `WSAPI_MEDIA_ALLOW_PRIVATE_URLS` is enabled
+          description: URL to download the media from (mutually exclusive with `data`; max 50 MB, or `WSAPI_MEDIA_MAX_FILE_SIZE` if lower, otherwise `413`). Must be http or https; private, loopback and link-local addresses are rejected with 400 unless `WSAPI_MEDIA_ALLOW_PRIVATE_URLS` is enabled
         mimeType:
           type: string
           description: MIME type of the file (auto-detected if omitted)
@@ -4010,11 +4258,11 @@ components:
           type: string
         data:
           type: string
-          description: Base64-encoded sticker data (WebP, mutually exclusive with `url`)
+          description: Base64-encoded sticker data (WebP, mutually exclusive with `url`). Decoded size up to `WSAPI_MEDIA_MAX_FILE_SIZE` (default 100 MB), otherwise `413`
         url:
           type: string
           format: uri
-          description: URL to download the sticker from (mutually exclusive with `data`, max 50 MB). Must be http or https; private, loopback and link-local addresses are rejected with 400 unless `WSAPI_MEDIA_ALLOW_PRIVATE_URLS` is enabled
+          description: URL to download the sticker from (mutually exclusive with `data`; max 50 MB, or `WSAPI_MEDIA_MAX_FILE_SIZE` if lower, otherwise `413`). Must be http or https; private, loopback and link-local addresses are rejected with 400 unless `WSAPI_MEDIA_ALLOW_PRIVATE_URLS` is enabled
         isAnimated:
           type: boolean
         mentions:
@@ -4266,7 +4514,7 @@ components:
       properties:
         data:
           type: string
-          description: Base64-encoded JPEG image
+          description: Base64-encoded JPEG image. Up to 50 megapixels (8192 x 6144 pixels), otherwise `413`; larger than 640 px on a side is resized
 
     SetBoolRequest:
       type: object
@@ -4901,11 +5149,11 @@ components:
       properties:
         data:
           type: string
-          description: Base64-encoded media data (mutually exclusive with `url`)
+          description: Base64-encoded media data (mutually exclusive with `url`). Decoded size up to `WSAPI_MEDIA_MAX_FILE_SIZE` (default 100 MB), otherwise `413`
         url:
           type: string
           format: uri
-          description: URL to download the media from (mutually exclusive with `data`, max 50 MB). Must be http or https; private, loopback and link-local addresses are rejected with 400 unless `WSAPI_MEDIA_ALLOW_PRIVATE_URLS` is enabled
+          description: URL to download the media from (mutually exclusive with `data`; max 50 MB, or `WSAPI_MEDIA_MAX_FILE_SIZE` if lower, otherwise `413`). Must be http or https; private, loopback and link-local addresses are rejected with 400 unless `WSAPI_MEDIA_ALLOW_PRIVATE_URLS` is enabled
         mimeType:
           type: string
           description: MIME type of the media

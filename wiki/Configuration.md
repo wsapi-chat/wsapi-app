@@ -49,7 +49,9 @@ logging:
 
 httpProxy: ""                # HTTP proxy URL for outbound requests
 
-mediaMaxConcurrentDownloads: 2 # process-wide media download limit; 0 disables it
+maxRequestBodySize: "1MB"    # body cap for routes without media; "0" = no limit
+mediaMaxFileSize: "100MB"    # per-file cap for media sends and /media/download; "0" = no limit
+mediaMaxConcurrentDownloads: 2 # process-wide slots shared by media sends and downloads; 0 disables the limit
 mediaAllowPrivateUrls: false # let media URLs reach private/internal addresses
 
 historySyncConcurrency: 1    # process-wide history sync chunk limit; 0 disables it
@@ -99,12 +101,58 @@ All variables are optional — defaults are used when not set.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS` | Process-wide concurrent media decrypt limit; `0` disables the limit | `2` |
+| `WSAPI_MAX_REQUEST_BODY_SIZE` | Largest request body accepted on routes that do not carry media. `0` = no limit | `1MB` |
+| `WSAPI_MEDIA_MAX_FILE_SIZE` | Largest media file accepted, in media sends and in `/media/download`. It also sets the body cap of the media routes. `0` = no limit | `100MB` |
+| `WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS` | Process-wide slots shared by media sends and `/media/download`; `0` disables the limit | `2` |
 | `WSAPI_MEDIA_ALLOW_PRIVATE_URLS` | Let the `url` field of media sends reach loopback, private (RFC 1918, `fc00::/7`), link-local (incl. `169.254.169.254`), CGNAT, unspecified and multicast addresses. Enable only if you send media from a LAN server and every API caller is trusted | `false` |
+
+Sizes take a `KB`, `MB` or `GB` suffix (binary units, whole numbers) or a plain number of bytes. A value that cannot be parsed falls back to the default.
 
 Each media download has a two-minute timeout. `instanceDefaults.publishEvents` and per-instance `publishEvents` suppress data events when false; system events still pass. This setting has no dedicated environment variable.
 
 Media `url` fields must be `http` or `https`. By default, URLs that resolve to the addresses listed for `WSAPI_MEDIA_ALLOW_PRIVATE_URLS` are rejected with `400 url resolves to a private or internal address`. The check runs on the IP the hostname resolves to at connect time, on every redirect. With `WSAPI_HTTP_PROXY` set, the target host is resolved and checked before each request, but the proxy resolves it again, so protection against DNS rebinding depends on the proxy's own egress rules.
+
+#### Request and media size limits
+
+| Limit | Default | Setting | Over the limit |
+|-------|---------|---------|----------------|
+| Request body, routes without media | 1 MB | `WSAPI_MAX_REQUEST_BODY_SIZE` | `413` |
+| Request body, media routes | base64 size of the largest file, plus 1/16 for escaped slashes and 1 MB for the other fields (about 142.7 MB) | derived from `WSAPI_MEDIA_MAX_FILE_SIZE` | `413` |
+| Media file, sent or downloaded | 100 MB | `WSAPI_MEDIA_MAX_FILE_SIZE` | `413` |
+| Media file fetched from a `url` | 50 MB, or `WSAPI_MEDIA_MAX_FILE_SIZE` if lower | fixed | `413` |
+| Group and community pictures | 50 megapixels (8192 x 6144 pixels) | fixed | `413` |
+| Media requests at once | 2 | `WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS` | waits up to 15 seconds, then `503` with `Retry-After: 5` |
+
+The media routes are `POST /messages/{image,video,audio,voice,document,sticker}`, `POST /status/{image,video}`, `POST /groups/{id}/picture`, `POST /communities/{id}/picture`, `PUT /users/me/profile` and `POST /newsletters`. `jpegThumbnail` in `POST /messages/link` counts towards the 1 MB cap.
+
+If you send media in bursts and get `503`, retry after the `Retry-After` delay or raise the number of slots. A media send holds its slot from before its body is read until the request is answered. Each step has its own limit:
+
+- **Receiving the body:** `readTimeout` (30 seconds by default). A client that sends the headers and then nothing holds a slot for that long, and in multi mode the slots are shared by all instances: a few of these clients can delay everyone's media. If you do not trust every API caller, put a reverse proxy that buffers request bodies in front.
+- **Fetching a `url`:** 30 seconds.
+- **Uploading to WhatsApp:** no limit while data keeps moving, so a slow upload is not cut. After one minute without progress, the request is answered with `504` and the slot is released. The message was not sent, so you can retry it.
+- **Waiting for WhatsApp to acknowledge the message:** `sendTimeout`, or 75 seconds for status posts.
+
+Media routes can answer up to 15 minutes later than `writeTimeout`, so a slow upload still gets its response. Check that your client and proxy timeouts are long enough for the files you send.
+
+The server answers `413` and `503` without reading the request body. Some HTTP clients keep sending the body, find the connection closed and report a network error (for example, `BrokenPipeError` in Python's `http.client`) instead of the status code.
+
+#### Memory and disk per media request
+
+Peak memory added by one request, over an idle server that uses about 30 MB:
+
+| Request | 5 MB file | 16 MB file | 50 MB file | 100 MB file |
+|---------|-----------|------------|------------|-------------|
+| Media send with base64 `data` | 13 MB | 40 MB | 120 MB | 236 MB |
+| `GET /media/download` | about 4 MB | about 4 MB | about 4 MB | about 4 MB |
+
+As a rule, count 2.4 times the largest file for each slot, or 4 times if your client writes `/` as `\/` in JSON, because the body then needs another copy: 65 MB for a 16 MB file and 376 MB for a 100 MB one. PHP does this by default; use `json_encode($data, JSON_UNESCAPED_SLASHES)` to avoid it. With the defaults, two 100 MB sends at once need about 500 MB. Under sustained traffic Go also keeps memory from finished requests until its next garbage collection: with the defaults, six 100 MB sends, two at a time, exceeded a 768 MB container. Set `GOMEMLIMIT`, a standard Go environment variable, to about 90% of the memory available so that memory is collected in time; with `GOMEMLIMIT=460MiB` the same six sends fit in a 512 MB container. Leave extra room for your instances, chats and history sync, which these figures do not include.
+
+On a small server:
+
+- **512 MB:** set `GOMEMLIMIT=460MiB`, and `WSAPI_MEDIA_MAX_FILE_SIZE=50MB` or `WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS=1` to leave room for the rest of the process.
+- **256 MB:** set `GOMEMLIMIT=230MiB` and `WSAPI_MEDIA_MAX_FILE_SIZE=16MB`.
+
+Media sends and downloads use a temporary file of about the size of the media, and requests over 1 MB sent without `Content-Length` one of the size of the body. The temporary directory (`TMPDIR`, `/tmp` by default) must be writable and have that much free space for each slot. If the container's root filesystem is read-only, mount a volume there; a `tmpfs` works too, but its contents count as memory. If the directory cannot be written to or the disk is full, the request is answered with `500` and the cause is logged.
 
 ### Database
 

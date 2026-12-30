@@ -47,7 +47,7 @@ func (s *StatusService) PostTextStatus(ctx context.Context, text string) (string
 
 // PostImageStatus posts an image status update.
 func (s *StatusService) PostImageStatus(ctx context.Context, data []byte, mimeType, caption string) (string, error) {
-	uploaded, err := s.client.Upload(ctx, data, whatsmeow.MediaImage)
+	uploaded, err := uploadMedia(ctx, s.client, data, whatsmeow.MediaImage)
 	if err != nil {
 		return "", fmt.Errorf("failed to upload image: %w", err)
 	}
@@ -100,7 +100,7 @@ func (s *StatusService) GetStatusPrivacy(ctx context.Context) ([]StatusPrivacyRe
 
 // PostVideoStatus posts a video status update.
 func (s *StatusService) PostVideoStatus(ctx context.Context, data []byte, mimeType, caption string) (string, error) {
-	uploaded, err := s.client.Upload(ctx, data, whatsmeow.MediaVideo)
+	uploaded, err := uploadMedia(ctx, s.client, data, whatsmeow.MediaVideo)
 	if err != nil {
 		return "", fmt.Errorf("failed to upload video: %w", err)
 	}

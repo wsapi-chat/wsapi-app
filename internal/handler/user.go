@@ -22,7 +22,7 @@ func (h *UserHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/users", func(r chi.Router) {
 		r.Route("/me", func(r chi.Router) {
 			r.Get("/profile", h.GetMyProfile)
-			r.Put("/profile", h.UpdateMyProfile)
+			r.With(h.media()).Put("/profile", h.UpdateMyProfile)
 			r.Put("/presence", h.SetPresence)
 			r.Get("/privacy", h.GetPrivacy)
 			r.Put("/privacy", h.SetPrivacy)

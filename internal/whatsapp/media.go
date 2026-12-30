@@ -2,10 +2,10 @@ package whatsapp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"strings"
 	"time"
 
@@ -16,13 +16,13 @@ import (
 	"github.com/wsapi-chat/wsapi-app/internal/event"
 )
 
-// mediaDownloader is an internal interface for downloading media.
-// *whatsmeow.Client satisfies this interface.
+// mediaDownloader is an internal interface for downloading media, implemented
+// by clientDownloader.
 type mediaDownloader interface {
-	Download(ctx context.Context, msg whatsmeow.DownloadableMessage) ([]byte, error)
+	DownloadToFile(ctx context.Context, msg whatsmeow.DownloadableMessage, file *TempFile) error
 }
 
-// defaultDownloadTimeout caps how long a single whatsmeow Download call may
+// defaultDownloadTimeout caps how long a single whatsmeow download may
 // hold a concurrency slot. 2 minutes is generous for the 100 MB file cap and
 // prevents a stuck peer from indefinitely starving other requests.
 const defaultDownloadTimeout = 2 * time.Minute
@@ -38,6 +38,8 @@ type MediaService struct {
 	maxFileSize     int64
 	slots           chan struct{}
 	downloadTimeout time.Duration
+	// slotWait caps how long DownloadByID waits for a slot (0 = MediaSlotWait).
+	slotWait time.Duration
 }
 
 // MediaDownloadResult holds the result of a media download.
@@ -72,11 +74,20 @@ func (m *MediaService) DownloadByID(ctx context.Context, mediaID string) (*Media
 	}
 
 	if m.slots != nil {
+		wait := m.slotWait
+		if wait <= 0 {
+			wait = MediaSlotWait
+		}
+		t := time.NewTimer(wait)
 		select {
 		case m.slots <- struct{}{}:
+			t.Stop()
 			defer func() { <-m.slots }()
 		case <-ctx.Done():
+			t.Stop()
 			return nil, ctx.Err()
+		case <-t.C:
+			return nil, fmt.Errorf("%w: no media slot free after %s", ErrBusy, wait)
 		}
 	}
 
@@ -87,40 +98,45 @@ func (m *MediaService) DownloadByID(ctx context.Context, mediaID string) (*Media
 	dlCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	data, err := m.dl.Download(dlCtx, downloadableMsg)
+	// Download, verify and decrypt straight into a temp file: whatsmeow's
+	// Download holds the encrypted file and the decrypted copy in memory.
+	f, err := NewTempFile("wsapi-media-*")
 	if err != nil {
+		return nil, err
+	}
+	// The pre-download check trusts FileLength from the client-provided media
+	// ID, which could be spoofed. Cap what is written instead: the encrypted
+	// file is the plaintext plus up to one AES block of padding and the MAC.
+	if m.maxFileSize > 0 {
+		f.limit = m.maxFileSize + encryptionOverhead
+	}
+	if err := m.dl.DownloadToFile(dlCtx, downloadableMsg, f); err != nil {
+		_ = f.Close()
+		var storage *StorageError
+		switch {
+		case errors.Is(err, ErrTooLarge):
+			return nil, fmt.Errorf("%w: download exceeds limit of %d bytes", ErrTooLarge, m.maxFileSize)
+		case errors.As(err, &storage):
+			return nil, fmt.Errorf("failed to download media: %w", err)
+		}
 		return nil, fmt.Errorf("failed to download media: %v", err)
 	}
 
-	// Post-download size check: the pre-download FileLength comes from the
-	// client-provided media ID and could be spoofed. Verify against the
-	// actual downloaded size to prevent OOM from crafted media IDs.
-	if m.maxFileSize > 0 && int64(len(data)) > m.maxFileSize {
-		return nil, fmt.Errorf("%w: downloaded %d bytes exceeds limit of %d bytes",
-			ErrTooLarge, len(data), m.maxFileSize)
-	}
-
-	// Spill to temp file so the []byte can be GC'd before streaming the response.
-	f, err := os.CreateTemp("", "wsapi-media-*")
+	st, err := f.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("failed to create temp file: %v", err)
-	}
-
-	// Unlink immediately — the fd keeps the file alive until Close.
-	_ = os.Remove(f.Name())
-
-	size := int64(len(data))
-	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("failed to write temp file: %v", err)
+		return nil, fmt.Errorf("failed to stat temp file: %w", err)
 	}
-
-	// Release the large buffer so GC can reclaim it.
-	data = nil //nolint:ineffassign
+	size := st.Size()
+	if m.maxFileSize > 0 && size > m.maxFileSize {
+		_ = f.Close()
+		return nil, fmt.Errorf("%w: downloaded %d bytes exceeds limit of %d bytes",
+			ErrTooLarge, size, m.maxFileSize)
+	}
 
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("failed to seek temp file: %v", err)
+		return nil, fmt.Errorf("failed to seek temp file: %w", err)
 	}
 
 	return &MediaDownloadResult{
@@ -130,6 +146,10 @@ func (m *MediaService) DownloadByID(ctx context.Context, mediaID string) (*Media
 		MimeType: mediaInfo.MimeType,
 	}, nil
 }
+
+// encryptionOverhead is the most an encrypted media file adds to the
+// plaintext: one AES block of PKCS#7 padding plus the 10-byte MAC.
+const encryptionOverhead = 16 + 10
 
 func buildDownloadableMessage(info event.MediaDownloadInfo) whatsmeow.DownloadableMessage {
 	switch info.MediaType {

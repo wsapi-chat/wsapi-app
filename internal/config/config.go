@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"strconv"
@@ -21,9 +22,10 @@ type Config struct {
 	InstanceDefaults            InstanceConfig  `yaml:"instanceDefaults"`
 	HTTPProxy                   string          `yaml:"httpProxy"`
 	MediaMaxFileSize            string          `yaml:"mediaMaxFileSize"`
-	MediaMaxConcurrentDownloads int             `yaml:"mediaMaxConcurrentDownloads"`
-	MediaAllowPrivateURLs       bool            `yaml:"mediaAllowPrivateUrls"`  // let media URLs reach loopback/private/link-local addresses (default: false)
-	HistorySyncConcurrency      int             `yaml:"historySyncConcurrency"` // process-wide cap on history sync chunks in flight; 0 = unlimited (default: 1)
+	MediaMaxConcurrentDownloads int             `yaml:"mediaMaxConcurrentDownloads"` // process-wide slots shared by media sends and /media/download; 0 = unlimited (default: 2)
+	MaxRequestBodySize          string          `yaml:"maxRequestBodySize"`          // body cap for routes without media; "0" = no limit (default: 1MB)
+	MediaAllowPrivateURLs       bool            `yaml:"mediaAllowPrivateUrls"`       // let media URLs reach loopback/private/link-local addresses (default: false)
+	HistorySyncConcurrency      int             `yaml:"historySyncConcurrency"`      // process-wide cap on history sync chunks in flight; 0 = unlimited (default: 1)
 	Redis                       *RedisConfig    `yaml:"redis,omitempty"`
 }
 
@@ -144,6 +146,7 @@ func defaults() *Config {
 		EventsPublishVia:            "webhook",
 		MediaMaxFileSize:            "100MB",
 		MediaMaxConcurrentDownloads: 2,
+		MaxRequestBodySize:          "1MB",
 		HistorySyncConcurrency:      1,
 		Server: ServerConfig{
 			Port:            8080,
@@ -228,7 +231,8 @@ func applyEnv(cfg *Config) {
 	// HTTP proxy
 	setIfEnv(&cfg.HTTPProxy, "WSAPI_HTTP_PROXY")
 
-	// Media download size limit
+	// Request and media size limits
+	setIfEnv(&cfg.MaxRequestBodySize, "WSAPI_MAX_REQUEST_BODY_SIZE")
 	setIfEnv(&cfg.MediaMaxFileSize, "WSAPI_MEDIA_MAX_FILE_SIZE")
 	if v := os.Getenv("WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
@@ -405,10 +409,47 @@ func validate(cfg *Config) error {
 
 // MediaMaxFileSizeBytes parses the human-readable MediaMaxFileSize string
 // (e.g. "100MB") and returns the value in bytes. Returns 100MB if parsing fails.
+// 0 means no limit.
 func (c *Config) MediaMaxFileSizeBytes() int64 {
-	s := strings.TrimSpace(c.MediaMaxFileSize)
+	return parseSize(c.MediaMaxFileSize, 100<<20)
+}
+
+// MaxRequestBodySizeBytes is the request body cap for routes that don't carry
+// media. Returns 1MB if empty or unparsable; 0 means no limit.
+func (c *Config) MaxRequestBodySizeBytes() int64 {
+	return parseSize(c.MaxRequestBodySize, 1<<20)
+}
+
+// mediaEscapeMargin is the fraction (1/16) of the base64 size added for JSON
+// encoders that write "/" as "\/", as PHP does by default. One base64 character
+// in 64 is a "/" in compressed data, so this leaves four times that.
+const mediaEscapeMargin = 16
+
+// mediaBodyOverhead is room for the JSON around the base64 payload (to,
+// caption, mentions, filename...).
+const mediaBodyOverhead = 1 << 20
+
+// MediaMaxRequestBodyBytes is the request body cap for routes that accept
+// media: a MediaMaxFileSize file encoded as base64 (4/3 of its size) plus
+// room for escaped slashes and mediaBodyOverhead. 0 (no limit) when MediaMaxFileSize is 0.
+func (c *Config) MediaMaxRequestBodyBytes() int64 {
+	return mediaBodyLimit(c.MediaMaxFileSizeBytes())
+}
+
+func mediaBodyLimit(maxFileSize int64) int64 {
+	if maxFileSize <= 0 {
+		return 0
+	}
+	encoded := int64(base64.StdEncoding.EncodedLen(int(maxFileSize)))
+	return encoded + encoded/mediaEscapeMargin + mediaBodyOverhead
+}
+
+// parseSize parses sizes like "100MB", "512KB", "1GB" or a plain byte count.
+// Units are binary (1MB = 1<<20). Returns def when s is empty or invalid.
+func parseSize(s string, def int64) int64 {
+	s = strings.TrimSpace(s)
 	if s == "" {
-		return 100 << 20
+		return def
 	}
 
 	multiplier := int64(1)
@@ -427,7 +468,7 @@ func (c *Config) MediaMaxFileSizeBytes() int64 {
 
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n < 0 {
-		return 100 << 20
+		return def
 	}
 	return n * multiplier
 }
