@@ -54,9 +54,21 @@ Cloud Account APIs and SSE delivery are separate Cloud features. The OSS adminis
 - Not receiving an event still does not mean the end of the history: the phone may be offline, or may have older messages that it did not send. See [History Sync](History-Sync).
 - `POST /chats/{chatId}/messages` accepts an optional `lastMessageTimestamp`, the RFC 3339 timestamp of the oldest message you already have. We recommend sending it: without it, the phone does not answer when it does not know the message's ID. You do not have to change existing requests: without the field, the request works as before.
 
-## OSS (next release)
+## OSS 4.0.0
 
-**This release rejects requests that earlier versions accepted.** Check these points before upgrading:
+**Check before upgrading.** This version rejects requests that earlier versions accepted:
+
+| Check whether you | What happens now | How to go back |
+|---|---|---|
+| Send requests over 1 MB without media | `413` | `WSAPI_MAX_REQUEST_BODY_SIZE=0` |
+| Send media files over 100 MB | `413` | `WSAPI_MEDIA_MAX_FILE_SIZE=0` (also removes the limit on downloads) |
+| Send or download several media files at once | `503` with `Retry-After: 5` if no slot is free in 15 seconds | `WSAPI_MEDIA_MAX_CONCURRENT_DOWNLOADS=0` (also removes the limit on downloads) |
+| Run the container with a read-only root filesystem | Media sends fail with `500` unless `/tmp` is writable | No setting: mount a writable volume or `tmpfs` on `/tmp` |
+| Have an unstable connection to WhatsApp | `504` if a media upload makes no progress for one minute; the message is not sent, so you can retry it | No setting |
+
+If you use the `latest` image tag, the next pull installs this version. To stay on the previous one, use `wsapichat/wsapi:3.5.0`.
+
+In detail:
 
 - **Request bodies are capped (`413`).** Routes without media accept up to 1 MB. If you send larger ones (for example, `POST /users/check` with tens of thousands of numbers, or a large `jpegThumbnail`), raise `WSAPI_MAX_REQUEST_BODY_SIZE`, or set it to `0` for no limit, as before.
 - **`WSAPI_MEDIA_MAX_FILE_SIZE` now applies to media sends too, not only to `/media/download` (`413`).** The default is 100 MB. If you had lowered it for downloads, sends now get the same limit. Raise it to send larger files, or set it to `0` for no limit; that also removes the limit on downloads.

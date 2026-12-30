@@ -1474,6 +1474,8 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
 
@@ -2100,6 +2102,8 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
 
@@ -2613,6 +2617,8 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
 
@@ -3310,6 +3316,8 @@ paths:
           $ref: "#/components/responses/DeviceNotPaired"
         "413":
           $ref: "#/components/responses/MediaTooLarge"
+        "500":
+          $ref: "#/components/responses/StorageFailure"
         "503":
           $ref: "#/components/responses/MediaServiceUnavailable"
 
